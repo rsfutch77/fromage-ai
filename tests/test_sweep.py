@@ -64,7 +64,8 @@ def test_run_single_config_keys(data: GameDataLoader) -> None:
     result = _run_single_config(args)
 
     expected_keys = {
-        "run_id", "combo_id", "repeat", "win_rate", "mean_pp", "pp_delta",
+        "run_id", "combo_id", "repeat", "win_rate_greedy", "win_rate_random", "mean_pp",
+        "pp_delta_greedy", "health", "eval_games",
         "final_epsilon", "elapsed_seconds", "eval_log",
         "alpha", "gamma", "epsilon_decay_games", "weight_decay",
     }
@@ -72,7 +73,8 @@ def test_run_single_config_keys(data: GameDataLoader) -> None:
     assert result["run_id"] == 0
     assert result["combo_id"] == 0
     assert result["repeat"] == 0
-    assert 0.0 <= result["win_rate"] <= 1.0
+    assert 0.0 <= result["win_rate_greedy"] <= 1.0
+    assert result["health"] in {"ok", "dead", "diverged"}
     assert result["elapsed_seconds"] >= 0
 
 
@@ -110,22 +112,24 @@ def test_run_sweep_minimal(tmp_path: Path) -> None:
     sweep_path = tmp_path / "sweep.json"
     sweep_path.write_text(json.dumps(sweep_cfg))
 
-    results = run_sweep(sweep_path, seed=42)
+    results = run_sweep(sweep_path, seed=42, out_dir=tmp_path / "out")
 
     assert len(results) == 2
     assert results[0]["rank"] == 1
     assert results[1]["rank"] == 2
-    # Best win_rate should be first
-    assert results[0]["win_rate"] >= results[1]["win_rate"]
+    # Healthy runs first, then best win rate against greedy
+    if results[0]["health"] == results[1]["health"]:
+        assert results[0]["win_rate_greedy"] >= results[1]["win_rate_greedy"]
 
     # Check CSV was written
-    csv_path = Path("output") / "sweep_results.csv"
+    csv_path = tmp_path / "out" / "sweep_results.csv"
     assert csv_path.exists()
     lines = csv_path.read_text().strip().split("\n")
     assert len(lines) == 3  # header + 2 data rows
     header = lines[0].split(",")
     assert "rank" in header
-    assert "win_rate" in header
+    assert "win_rate_greedy" in header
+    assert "health" in header
     assert "alpha" in header
 
 
@@ -160,7 +164,7 @@ def test_run_sweep_with_repeats(tmp_path: Path) -> None:
     sweep_path = tmp_path / "sweep.json"
     sweep_path.write_text(json.dumps(sweep_cfg))
 
-    results = run_sweep(sweep_path, seed=42)
+    results = run_sweep(sweep_path, seed=42, out_dir=tmp_path / "out")
 
     # 2 combos × 2 repeats = 4 per-run results
     assert len(results) == 4
@@ -168,15 +172,16 @@ def test_run_sweep_with_repeats(tmp_path: Path) -> None:
     assert all("repeat" in r for r in results)
 
     # Per-run CSV: 4 data rows
-    csv_path = Path("output") / "sweep_results.csv"
+    csv_path = tmp_path / "out" / "sweep_results.csv"
     lines = csv_path.read_text().strip().split("\n")
     assert len(lines) == 5  # header + 4
 
     # Summary CSV: 2 combo rows
-    summary_path = Path("output") / "sweep_summary.csv"
+    summary_path = tmp_path / "out" / "sweep_summary.csv"
     assert summary_path.exists()
     summary_lines = summary_path.read_text().strip().split("\n")
     assert len(summary_lines) == 3  # header + 2 combos
     header = summary_lines[0].split(",")
-    assert "mean_win_rate" in header
-    assert "std_win_rate" in header
+    assert "median_win_rate" in header
+    assert "best_of_n_adjusted" in header
+    assert (tmp_path / "out" / "sweep_importance.csv").exists()

@@ -21,7 +21,7 @@ matplotlib.use("Agg")  # non-interactive backend; safe for tests / headless serv
 import matplotlib.pyplot as plt
 import numpy as np
 
-from src.analysis.exports import read_training_log
+from src.analysis.signals import checkpoint_weight_norm, read_training_log
 
 if TYPE_CHECKING:
     from src.analysis.results_db import ResultsDB
@@ -551,7 +551,11 @@ def plot_epsilon_decay(log_path: Path, config: dict, out_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 def plot_win_rate_vs_training(log_path: Path, out_path: Path) -> None:
-    """Line chart of win rate vs game number with random baseline."""
+    """Win rate vs game number against random and, when logged, greedy opponents.
+
+    Logs from milestone 12 on carry ``win_rate_greedy`` with Wilson bounds;
+    the greedy line is drawn with its interval as a band.
+    """
     entries = read_training_log(log_path)
     if not entries:
         logger.warning("Chart L2 skipped: empty training log")
@@ -561,8 +565,14 @@ def plot_win_rate_vs_training(log_path: Path, out_path: Path) -> None:
     win_rates = [e["win_rate"] for e in entries]
 
     fig, ax = plt.subplots(figsize=(8, 4))
-    ax.plot(games, win_rates, "o-", markersize=3, color="#2196F3", label="win rate")
-    ax.axhline(0.25, color="red", linestyle="--", label="random baseline (0.25)")
+    ax.plot(games, win_rates, "o-", markersize=3, color="#2196F3", label="vs 3 random")
+    if all("win_rate_greedy" in e for e in entries):
+        ax.plot(games, [e["win_rate_greedy"] for e in entries], "o-", markersize=3,
+                color="#E67E22", label="vs 3 greedy")
+        ax.fill_between(games, [e["win_rate_low_greedy"] for e in entries],
+                        [e["win_rate_high_greedy"] for e in entries],
+                        color="#E67E22", alpha=0.15, label="greedy Wilson 95%")
+    ax.axhline(0.25, color="red", linestyle="--", label="equal share (0.25)")
     ax.set_ylim(-0.02, 1.02)
     ax.set_xlabel("Game")
     ax.set_ylabel("Win rate")
@@ -639,11 +649,11 @@ def plot_q_weight_norms(models_dir: Path, out_path: Path) -> None:
             game_num = int(fname.split("_", 1)[1])
         except (IndexError, ValueError):
             continue
-        data = np.load(f)
-        if "w" not in data:
+        norm = checkpoint_weight_norm(Path(f))
+        if norm is None:
             continue
         game_nums.append(game_num)
-        norms.append(float(np.linalg.norm(data["w"])))
+        norms.append(norm)
 
     if not game_nums:
         logger.warning("Chart L4 skipped: no valid checkpoint data")

@@ -212,7 +212,7 @@
 
 [x] 10. Q-Learning Agent
   [x] 10.1 Q-Function
-    [x] 10.1.1 Implement `QAgent` class in `src/ai/q_agent.py` subclassing `Agent`; use a linear Q-function approximator: `Q(s, a) = w · φ(s, a)` where `φ(s, a)` is the concatenation of `encode_state(s)` and a one-hot encoding of the action index; weight vector `w` stored as `np.ndarray` of shape `(STATE_VECTOR_SIZE + MAX_ACTIONS_PER_TURN,)`.
+    [x] 10.1.1 Implement `QAgent` class in `src/ai/q_agent.py` subclassing `Agent`; use a linear Q-function approximator: `Q(s, a) = w · φ(s, a)` where `φ(s, a)` is the concatenation of `encode_state(s)` and a one-hot encoding of the action index; weight vector `w` stored as `np.ndarray` of shape `(STATE_VECTOR_SIZE + MAX_ACTIONS_PER_TURN,)`. Superseded by 14.1: the action one-hot carries no meaning, so a linear agent over it cannot tell moves apart.
     [x] 10.1.2 Alternatively (configurable via `agent_config.json`): use a table-free approach where Q-values are estimated per legal action by passing state features through a small feedforward network (2 hidden layers, 64 units each, ReLU) using numpy only (no PyTorch/TensorFlow).
     [x] 10.1.3 Implement `QAgent.choose_action(state, player_id) -> TurnAction`: compute Q-values for all legal actions; apply ε-greedy policy — with probability `epsilon` choose a random legal action, otherwise choose the argmax action.
     [x] 10.1.4 Implement `QAgent.update(state, player_id, action, reward, next_state)`: apply the Q-learning update rule: `w ← w + α * (reward + γ * max_a' Q(s', a') - Q(s, a)) * ∇Q(s, a)`; use learning rate `alpha` and discount `gamma` from config.
@@ -265,3 +265,55 @@
     [ ] 13.2.1 Write `output/hyperparameter_signals.csv` from `src/train.py` after training completes: schema `signal, value, unit, threshold, status, recommendation`; signals: `epsilon_final`, `epsilon_floor`, `games_to_epsilon_floor`, `win_rate_final`, `win_rate_peak`, `win_rate_plateau_game`, `score_mean_final`, `score_std_final`, `score_std_trend`, `weight_norm_final`, `weight_norm_delta`; `status` ∈ {`OK`, `WARN`, `CRIT`}.
   [ ] 13.3 Tests
     [ ] 13.3.1 Write `tests/test_learning_plots.py`: run each of the 4 learning chart functions on synthetic training log data (write a temp JSONL file); verify PNG files are created and non-empty.
+
+---
+
+## Phase 6: Agent Validity & Measurement
+
+Lessons carried over from the Carcassonne-ML project. The linear agent trained before this phase scored moves by their position in the legal-move list rather than by what they do, and its evaluation could not separate it from random play (30/100 against three random agents, Wilson 95% interval about 0.22 to 0.40, which contains the 0.25 random rate). This phase makes the agent able to learn and makes the measurements able to show whether it did.
+
+---
+
+[ ] 14. Agent Validity & Measurement
+  [x] 14.1 Afterstate Move Encoding (supersedes the action one-hot in 10.1.1)
+    [x] 14.1.1 Implement `partial_score(state, player_id, data) -> int` in `src/game/scoring.py`: the Festival, Fromagerie, Bistro, Orders and Fruit points the player holds now. The agent, its TD targets in `src/ai/training.py` and `GreedyAgent` all use this one function.
+    [x] 14.1.2 `QAgent` scores each legal move by simulating it: `Q(s, a) = partial_score(a') - partial_score(s) + V(a')` where `a' = apply_turn(s, a)` is the afterstate and `V(a') = w . encode_state(a') + b` (or the numpy network over the same input). The move's position in the legal list carries no meaning and is not an input.
+    [x] 14.1.3 `V(a')` estimates the points the player will still gain before the game ends, `final_total - partial_score(a')`. The TD target for a player's afterstate is `max over next legal moves of (partial_score(a'') + V(a''))` minus `partial_score(a')`, with `gamma` discounting the second term; the terminal target is `final_total + tokens_placed / 16 - partial_score(a')`.
+    [x] 14.1.4 `agent_config.json` `gamma` defaults to 1.0: the game is episodic, a player makes about 18 decisions, and the value is a points-remaining estimate that discounting would bias towards immediate points.
+    [x] 14.1.5 Saved models record `action_encoding: "afterstate"`; loading a model without it raises a clear error that the model predates the afterstate encoding and must be retrained.
+    [x] 14.1.6 Tests: two states that differ only in which move is first in the legal list produce the same choice; the value of a move changes when its afterstate changes; save/load round-trips; a loaded legacy model raises.
+    [x] 14.1.7 Ties among the best-scoring moves are broken at random, so an untrained agent at epsilon 0 plays as `GreedyAgent` does. Taking the first maximum picks by list position whenever values tie: an untrained agent that did so won 0.40 against random over 40 games, against greedy's 0.875. With random tie-breaking it wins 0.855 (Wilson 0.80 to 0.90) over 200.
+    [x] 14.1.8 `value_target` in `agent_config.json` picks the value target: `monte_carlo` (default) uses `final_total + tokens_placed / 16 - partial_score(a')` for every decision; `td0` keeps the bootstrapped target of 14.1.3. Under `td0` with gamma 1 the max over 50 to 170 afterstate values picked the most overestimated one each time, and both 3000-game check runs diverged: mean |V| reached about 770,000 against true values under 80, and the agent won 0.00 against random. The training log records mean |V| as `value_abs` and training warns when it passes 1000.
+  [x] 14.2 Greedy Reference Agent
+    [x] 14.2.1 Implement `GreedyAgent` in `src/ai/greedy_agent.py`: picks the legal move with the largest `partial_score` gain this turn, breaking ties uniformly at random with a seeded RNG. It is the fixed one-ply anchor every trained agent is measured against.
+    [x] 14.2.2 Tests: chooses a legal move; never picks a move with a lower immediate gain than another legal move; reproducible for a fixed seed.
+  [x] 14.3 Evaluation That Can Show a Difference
+    [x] 14.3.1 Move `evaluate` to `src/ai/evaluation.py` (re-exported from `src/ai/training.py` so existing callers keep working). It takes `opponent` (`"random"` or `"greedy"`).
+    [x] 14.3.2 Evaluation seeds come from a held-out range that training never uses (training uses seeds 1..N; evaluation uses `EVAL_SEED_BASE + i`). The same evaluation seeds are used at every checkpoint so checkpoints are compared on common random numbers.
+    [x] 14.3.3 The evaluated agent rotates through all four seats, game `i` in seat `i % 4`, so a seat advantage cannot masquerade as skill.
+    [x] 14.3.4 A shared win counts as `1 / number of winners`.
+    [x] 14.3.5 Every win rate is reported with a Wilson 95% interval (`win_rate_low`, `win_rate_high`), next to the 0.25 rate an equal player would get.
+    [x] 14.3.6 Training logs evaluate against both random and greedy opponents at each `eval_interval`; the training log and the final table carry both, with intervals.
+    [x] 14.3.7 Tests: Wilson interval matches known values and stays inside [0, 1]; seats rotate; evaluation seeds do not overlap training seeds; shared wins are split.
+  [x] 14.4 Reward on Margin, Not Absolute Score
+    [x] 14.4.1 Add `reward_mode` to `agent_config.json`: `"score"` (current) or `"margin"`. Margin is the player's points minus the opponents' (the virtual score difference idea from Carcassonne), with the choice of reference recorded: mean of opponents, or best opponent.
+    [x] 14.4.2 Compare `score` and `margin` with paired evaluation against greedy (same seeds, same seats) at equal training games, several seeds per arm, and record the result in `5-research-goals.md`.
+  [x] 14.5 Sweep Statistics
+    [x] 14.5.1 Rank settings by the median of their repeats. A run whose value function is not `ok` (14.6.2) ranks last among runs, and a setting with any such repeat ranks after every setting without one.
+    [x] 14.5.2 Report a Wilson interval on every win rate and discount the top setting by `sqrt(2 ln N)` standard errors for having picked the best of N. The summary carries a Wilson interval over each setting's pooled evaluation games and `best_of_n_adjusted`, the median minus `sqrt(2 ln N)` times the larger of the pooled binomial error and the error across repeats (`src/analysis/sweep_stats.py`).
+    [x] 14.5.3 Report which parameter explains the spread with a permutation test, and the mean result at each of its values.
+    [x] 14.5.4 Each sweep worker runs with one BLAS thread, set in the parent before workers are spawned.
+    [x] 14.5.5 The sweep ranks on the final evaluation against greedy, not random. Each run row also carries the result against random for context.
+  [x] 14.6 Network Stability
+    [x] 14.6.1 Bound the norm of the whole parameter update, not only the TD error: the first layer's gradient carries factors of W2 and W3, so a clipped error does not bound the step once those grow.
+    [x] 14.6.2 `src/ai/value_health.py` classifies a value function as `ok`, `dead` (identical values for every move at every probed decision, or no first-layer unit active) or `diverged` (non-finite parameters, or mean |V| above 1000) on one probe game outside the training and evaluation seeds. `hyperparameter_signals.csv` (now written by `src/analysis/signals.py`) reports it as `value_health`, and every sweep run carries it.
+    [x] 14.6.3 Fix the checkpoint weight-norm signal: `src/analysis/exports.py` reads key `"w"` but `QAgent.save` writes `"weights"`, so `weight_norm_final` always reports "No checkpoints found".
+  [ ] 14.7 Strategy Report Validity
+    [x] 14.7.1 `README.md` headline advice and `output/strategy_summary.md` come from games where the trained agent plays all four seats, and the README reports the agent against greedy with its Wilson interval (0.860, 0.827 to 0.888, over 500 held-out games). The previous advice, drawn from games dominated by random players, is replaced.
+    [x] 14.7.2 Regenerate the strategy charts from games where every seat is played by the trained agent (or trained agent vs greedy), not from games dominated by random players.
+    [x] 14.7.3 Measure the seat advantage with mirror matches (the same policy in all four seats, seats not rotated) for random, greedy and trained agents, and report it as context in the strategy summary. `mirror_match` in `src/ai/evaluation.py`; `python -m src.train --charts` adds the three lines to the summary. Over 1000 held-out games: random x4 seats 0 to 3 win 0.177, 0.251, 0.355, 0.216; greedy x4 win 0.138, 0.318, 0.343, 0.202 (each interval about plus or minus 0.03).
+    [ ] 14.7.4 Find the cause of the seat asymmetry in 14.7.3. Boards and starting resources are shuffled per game, yet seat 2 wins about twice as often as seat 0 under both random and greedy play. The research notes (2.1) say actions are simultaneous in private quadrants, so seat order should not matter; the pattern is also not monotonic in turn order (seat 0 worst, seat 2 best). Candidates: the order players act in within a rotation, which venue each seat faces relative to the number of rotations in a game, and how the end-game trigger lands within a rotation. Either fix an engine asymmetry or record it as a property of the real game.
+  [x] 14.8 Project Conventions
+    [x] 14.8.1 `CLAUDE.md` records the machine budget (19 workers, never 20), that follow-ups become `[ ]` items in this file under the section they belong to, and that docs state present-tense facts.
+    [x] 14.8.2 Tests write only to temporary directories. `run_sweep` takes `out_dir` (CLI `--out`), and the sweep tests pass a temporary one.
+    [x] 14.8.3 Training progress text is ASCII. The progress bar's epsilon symbol cannot be encoded in cp1252, so a run with output redirected to a file crashed after its last game, before the final model was saved.

@@ -325,3 +325,35 @@ class ResultsDB:
             params = (agent_config,)
         with self._connect() as conn:
             return conn.execute(sql, params).fetchone()[0]
+
+    def view(self, agent_config: str) -> "ResultsView":
+        """A read-only view holding only games stored with *agent_config*."""
+        return ResultsView(self, agent_config)
+
+
+class ResultsView:
+    """``ResultsDB`` reads restricted to one ``agent_config`` label.
+
+    Charts and the strategy summary read through the same ``fetch_*``
+    methods, so passing a view instead of the database restricts them to
+    one batch of games without changing them (requirement 14.7.2).
+    """
+
+    def __init__(self, db: ResultsDB, agent_config: str) -> None:
+        self._db = db
+        self.agent_config = agent_config
+
+    def fetch_scores(self) -> list[dict]:
+        return self._db.fetch_scores(self.agent_config)
+
+    def fetch_placed_cheese(self) -> list[dict]:
+        return self._db.fetch_placed_cheese(self.agent_config)
+
+    def fetch_villes_control(self) -> list[dict]:
+        return self._db.fetch_villes_control(self.agent_config)
+
+    def fetch_token_assignments(self) -> list[dict]:
+        return self._db.fetch_token_assignments(self.agent_config)
+
+    def game_count(self) -> int:
+        return self._db.game_count(self.agent_config)

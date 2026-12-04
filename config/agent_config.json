@@ -3,10 +3,15 @@
   "epsilon_end": 0.05,
   "epsilon_decay_games": 5000,
   "alpha": 0.001,
-  "gamma": 0.9,
+  "gamma": 1.0,
+  "value_target": "monte_carlo",
+  "reward_mode": "score",
+  "margin_reference": "mean",
   "weight_decay": 1e-6,
+  "td_clip": 10.0,
   "model_save_dir": "models/",
   "use_network_approx": false,
   "eval_interval": 500,
+  "eval_games": 100,
   "checkpoint_interval": 1000
 }

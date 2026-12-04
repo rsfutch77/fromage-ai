@@ -1,29 +1,50 @@
 # Fromage
 
-A reinforcement learning agent that learns to play **Fromage** — a 4-player cheese-making strategy board game — using Q-learning with self-play.
+A reinforcement learning agent that learns to play **Fromage**, a 4-player cheese-making strategy board game, using Q-learning with self-play.
 
 ## Overview
 
-Players compete across four venues (Fromagerie, Bistro, Villes, Festival) by placing cheese tokens, fulfilling orders, and managing resources. The AI agent learns entirely through self-play against copies of itself, using a linear Q-function over a 292-dimensional state encoding. No deep learning frameworks are used — just numpy. Included is a hyperparameter sweep function to automatically determine the best training parameters. The system also takes advantage of multi-threading for quick training.
+Players compete across four venues (Fromagerie, Bistro, Villes, Festival) by placing cheese tokens, fulfilling orders, and managing resources. The agent learns entirely through self-play against copies of itself. It values each legal move by simulating it and scoring the resulting position with a linear function over a 292-feature state encoding. No deep learning frameworks are used, just numpy. A parallel hyperparameter sweep ranks training settings against a fixed reference opponent.
 
 ## Headline Results
 
-Make sure you have enough fruit to place gold cheese in Villes, then use less aged cheese elsewhere so you can dominate the villes when it comes around. Livestock are also useful to grab important bonuses. Don't worry about using structures much.
+The trained agent beats both reference opponents over 500 held-out games per opponent, with the agent rotated through all four seats:
+
+| Opponents (x3) | Win rate | Wilson 95% | Points over opponents |
+|---|---|---|---|
+| Random | 0.998 | 0.989 to 1.000 | +45.5 |
+| Greedy (best immediate points each turn) | 0.860 | 0.827 to 0.888 | +20.6 |
+
+An equal player wins 0.25. Greedy alone wins 0.875 against three random players, so it is the bar that matters. The model was trained for 3000 self-play games with `output/m12_check/config_mc_a0.0003.json`.
+
+### What the trained agent's games say
+
+From 500 games with the trained agent in all four seats (`output/strategy_summary.md`):
+
+- **Festival is the biggest scoring venue**, at 12.0 points per player per game.
+- **Fruit separates winners from losers more than any other category**: winners score 5.3 more fruit points than losers.
+- **Winners keep fruit spending balanced** between fruited and jam cheese (imbalance 0.23, against 0.32 for losers).
+- **Gold cheese count does not decide games**: winners and losers place 5.1 Gold tokens each.
+- **The unused-resource penalty is small**, 3.3% of a player's score.
+
+These are correlations among players running the same policy: they show which positions lead to wins, not which choices cause them.
+
+**Seat matters.** With the same policy in every seat, seat 0 wins about 0.12 to 0.18 and seat 2 about 0.32 to 0.36, under random, greedy and trained play alike. The cause is not yet known (requirement 14.7.4), so the evaluation above rotates the agent through every seat.
 
 <p align="center">
-  <img src="output/plots/chart_08_board_venue_heatmap.png" alt="Board Venue Heatmap" width="420"/>
+  <img src="output/plots/chart_02_points_per_venue.png" alt="Points per venue" width="420"/>
   &nbsp;&nbsp;
-  <img src="output/plots/chart_07_winner_vs_loser_radar.png" alt="Winner vs Loser Radar" width="420"/>
+  <img src="output/plots/chart_07_winner_vs_loser_radar.png" alt="Winner vs loser radar" width="420"/>
   &nbsp;&nbsp;
-  <img src="output/plots/chart_L3_mean_score_training.png" alt="Mean Score During Training" width="420"/>
+  <img src="output/plots/chart_L2_win_rate_vs_training.png" alt="Win rate during training" width="420"/>
 </p>
 
 ### How it works
 
-- **State encoder** converts the full game state (board positions, scores, resources, opponents) into a 292-feature vector
-- **Q-learning** with epsilon-greedy exploration trains weights via TD(0) updates
-- **Reward shaping** uses score deltas between turns to provide intermediate learning signal
-- **Evaluation** pits the trained agent against 3 random opponents to measure win rate
+- **Afterstate values**: for each legal move the agent applies it and scores the result as `points banked now + V(resulting position)`, where `V` estimates the points still to come. Moves are told apart by what they do, never by their position in the move list.
+- **State encoder**: converts the game state (board positions, scores, resources, opponents) into a 292-feature vector.
+- **Learning**: after each self-play game, `V` is moved towards the points each player actually went on to score (Monte Carlo targets), with epsilon-greedy exploration.
+- **Evaluation**: held-out seeds that training never sees, the agent rotated through all four seats, shared wins split, and a Wilson 95% interval on every win rate. Every result is reported against both random and greedy opponents.
 
 ## Setup
 
@@ -38,21 +59,22 @@ Requires Python 3.10+.
 ### Train an agent
 
 ```bash
-python -m src.train --games 8000 --charts --eval-games 200 --out output/ --learning-plots
+python -m src.train --games 6000 --eval-games 200 --learning-plots --out output/
 ```
 
-This trains for 8000 self-play games, evaluates against random agents, and saves charts to `output/`.
+This trains for 6000 self-play games with `config/agent_config.json`, evaluates against random and greedy opponents, and writes learning charts and `hyperparameter_signals.csv` to `output/`.
 
 Key flags:
-- `--games N` — number of training games (default: 8000)
-- `--charts` — generate analysis plots
-- `--eval-games N` — number of evaluation games against random opponents
-- `--learning-plots` — generate training curves (epsilon, scores over time)
-- `--out DIR` — output directory for plots and logs
+- `--games N`: number of training games (default: 6000)
+- `--config PATH`: agent config (default: `config/agent_config.json`)
+- `--eval-games N`: evaluation games per opponent type, and self-play games for `--charts` (default: 500)
+- `--charts`: play the trained agent in all four seats and generate the strategy charts and summary from those games
+- `--learning-plots`: training curves and hyperparameter signals
+- `--out DIR`: output directory for plots and logs
 
-The trained model is saved to `models/trained_agent.npz`.
+The trained model is saved to the config's `model_save_dir` (default `models/trained_agent.npz`). Models saved before the afterstate encoding cannot be loaded and must be retrained.
 
-### Evaluate a saved model
+### Evaluate a saved model and regenerate the strategy charts
 
 ```bash
 python -m src.train --model models/trained_agent.npz --eval-games 500 --charts
@@ -67,10 +89,10 @@ python -m src.analyze --games 500 --charts --out output/
 ### Run hyperparameter sweep
 
 ```bash
-python -m src.sweep
+python -m src.sweep --config config/sweep_config.json --out output/
 ```
 
-Sweep configuration is in `config/sweep_config.json`.
+Settings are ranked by the median win rate of their repeats against greedy. Runs whose value function diverged or went dead rank last. The summary carries pooled Wilson intervals and a best-of-N adjusted win rate, and `sweep_importance.csv` reports which parameters matter (permutation test).
 
 ### Run tests
 
@@ -82,17 +104,17 @@ pytest
 
 All configuration is in `config/`:
 
-- **`agent_config.json`** — Q-learning hyperparameters (learning rate, epsilon schedule, discount factor, network mode)
-- **`simulation_config.json`** — game simulation settings (max turns, action limits, log level)
-- **`sweep_config.json`** — hyperparameter grid search ranges
+- **`agent_config.json`**: learning rate, epsilon schedule, `value_target` (`monte_carlo` or `td0`), `reward_mode` (`score` or `margin`), network mode
+- **`simulation_config.json`**: game simulation settings (max turns, action limits, log level)
+- **`sweep_config.json`**: hyperparameter grid, repeats and evaluation sizes
 
 ## Project structure
 
 ```
 src/
   game/       # Game engine: state, actions, board, scoring, simulation
-  ai/         # Q-learning agent, random baseline, state encoder, training loop
-  analysis/   # Batch runner, results DB, statistics, plots, exports
+  ai/         # Q-learning agent, greedy and random agents, evaluation, training loop
+  analysis/   # Batch runner, results DB, statistics, plots, exports, sweep statistics
   train.py    # Entry point: train and evaluate
   analyze.py  # Entry point: baseline analysis
   sweep.py    # Entry point: hyperparameter sweep
@@ -104,4 +126,4 @@ tests/        # Pytest test suite
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.

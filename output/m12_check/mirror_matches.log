@@ -1,0 +1,10 @@
+random x4, 1000 games, seats fixed
+  seat 0: win 0.177 [0.155, 0.202]  mean score 43.9
+  seat 1: win 0.251 [0.225, 0.279]  mean score 46.7
+  seat 2: win 0.355 [0.326, 0.385]  mean score 48.9
+  seat 3: win 0.216 [0.192, 0.243]  mean score 45.3
+greedy x4, 1000 games, seats fixed
+  seat 0: win 0.138 [0.118, 0.160]  mean score 53.0
+  seat 1: win 0.318 [0.289, 0.347]  mean score 57.5
+  seat 2: win 0.343 [0.314, 0.373]  mean score 57.8
+  seat 3: win 0.202 [0.178, 0.228]  mean score 54.9
