@@ -1,0 +1,3 @@
+parameter,between_ss,p_value,mean_by_value
+reward_mode,0.001576,0.025,margin=0.835; score=0.858
+margin_reference,8.8e-05,0.6617,best=0.849; mean=0.844

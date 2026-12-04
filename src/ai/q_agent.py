@@ -1,20 +1,32 @@
-"""Q-learning agent with linear or feedforward function approximation.
+"""Q-learning agent that values each legal move by the state it produces.
 
-Implements ε-greedy action selection and TD(0) weight updates.
-Supports save/load via .npz files.
+For a player about to move from state ``s``, every legal move ``a`` is
+simulated to its afterstate ``a' = apply_turn(s, a)`` and scored as
 
-Q(s, a) = w · φ(s, a)
-  where φ(s, a) = concat(state_vector, one_hot(action_index, MAX_ACTIONS_PER_TURN))
+    Q(s, a) = partial_score(a') - partial_score(s) + V(a')
 
-Or optionally a 2-hidden-layer feedforward network (numpy-only).
+``partial_score`` is the points already banked (``src.game.scoring``) and
+``V(a')`` estimates the points the player will still gain before the game
+ends. ``V`` is linear, ``w . encode_state(a') + b``, or a two hidden layer
+numpy network over the same input. The move's position in the legal list
+is not an input, so moves are told apart by what they do.
 
-See requirements section 10.
+``partial_score(s)`` is the same for every move from ``s`` and is dropped when
+choosing.
+
+With ``reward_mode: "margin"`` every score above is replaced by the player's
+margin over the opponents: own points minus the mean of the opponents'
+(``margin_reference: "mean"``) or minus the best opponent's (``"best"``).
+``V`` then estimates the margin still to be gained. See requirements
+sections 10, 14.1 and 14.4.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import random
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -22,26 +34,70 @@ import numpy as np
 
 from src.ai.agent import Agent
 from src.ai.state_encoder import STATE_VECTOR_SIZE, _BASE_SIZE, encode_state
-from src.game.actions import MAX_ACTIONS_PER_TURN, TurnAction, all_legal_turn_actions
+from src.game.actions import TurnAction, all_legal_turn_actions
+from src.game.engine import apply_turn
+from src.game.scoring import partial_scores
 
 if TYPE_CHECKING:
     from src.game.data_loader import GameDataLoader
+    from src.game.scoring import ScoreBreakdown
     from src.game.state import GameState
 
-# NOTE: Saved models trained with STATE_VECTOR_SIZE=197 are incompatible with
-# the enhanced encoder (292). Set use_enhanced_encoder=False in agent config
-# to use legacy 197-feature encoding, or retrain from scratch.
-_FEATURE_SIZE: int = STATE_VECTOR_SIZE + MAX_ACTIONS_PER_TURN  # 492
+ACTION_ENCODING: str = "afterstate"
+REWARD_MODES: tuple[str, ...] = ("score", "margin")
+MARGIN_REFERENCES: tuple[str, ...] = ("mean", "best")
 _HIDDEN: int = 64
+_DEFAULT_TD_CLIP: float = 10.0
+_TIE_TOLERANCE: float = 1e-9
+
+
+class LegacyModelError(ValueError):
+    """Raised when loading a model saved before the afterstate encoding."""
+
+
+def margin(points: list[float], player_id: int, reference: str) -> float:
+    """``points[player_id]`` minus the mean or the best of the other entries."""
+    others = [p for i, p in enumerate(points) if i != player_id]
+    ref = max(others) if reference == "best" else sum(others) / len(others)
+    return points[player_id] - ref
+
+
+def _choice(config: dict, key: str, allowed: tuple[str, ...], default: str) -> str:
+    value = str(config.get(key, default))
+    if value not in allowed:
+        raise ValueError(f"{key} must be one of {allowed}, got {value!r}")
+    return value
+
+
+@dataclass
+class Decision:
+    """One move choice, kept for the TD update after the game.
+
+    ``features`` holds one afterstate encoding per legal move and
+    ``partials`` the partial score of each afterstate. ``pre_partial`` is the
+    partial score of the state the player moved from.
+    """
+    features: np.ndarray
+    partials: np.ndarray
+    pre_partial: float
+    chosen: int
+
+    @property
+    def chosen_features(self) -> np.ndarray:
+        return self.features[self.chosen]
+
+    @property
+    def chosen_partial(self) -> float:
+        return float(self.partials[self.chosen])
 
 
 class QAgent(Agent):
-    """Q-learning agent using linear or feedforward function approximation.
+    """Epsilon-greedy over afterstate values, learned by TD(0).
 
-    Linear (default): Q(s,a) = w · φ(s,a); weight vector shape (_FEATURE_SIZE,).
-    Network: 2-hidden-layer feedforward, 64 units, ReLU, numpy only.
-
-    *config* keys: epsilon_start, epsilon_end, alpha, gamma, use_network_approx.
+    *config* keys: epsilon_start, alpha, gamma, weight_decay, td_clip,
+    max_step_norm, use_network_approx, use_enhanced_encoder, reward_mode,
+    margin_reference. ``value_target`` is read by the training loop
+    (``src.ai.training``).
     """
 
     def __init__(
@@ -56,206 +112,235 @@ class QAgent(Agent):
         self._np_rng = np.random.default_rng(seed)
         self._epsilon: float = float(config.get("epsilon_start", 1.0))
         self._alpha: float = float(config.get("alpha", 0.001))
-        self._gamma: float = float(config.get("gamma", 0.95))
+        self._gamma: float = float(config.get("gamma", 1.0))
         self._use_network: bool = bool(config.get("use_network_approx", False))
         self._weight_decay: float = float(config.get("weight_decay", 1e-6))
+        self._td_clip: float = float(config.get("td_clip", _DEFAULT_TD_CLIP))
+        max_step = config.get("max_step_norm")
+        self._max_step_norm: float | None = None if max_step is None else float(max_step)
+        self._reward_mode: str = _choice(config, "reward_mode", REWARD_MODES, "score")
+        self._margin_reference: str = _choice(config, "margin_reference", MARGIN_REFERENCES, "mean")
         self._enhanced_encoder: bool = bool(config.get("use_enhanced_encoder", True))
         self._state_size: int = STATE_VECTOR_SIZE if self._enhanced_encoder else _BASE_SIZE
-        self._feature_size: int = self._state_size + MAX_ACTIONS_PER_TURN
 
         if self._use_network:
             scale = 0.01
             self._params: dict[str, np.ndarray] = {
-                "W1": self._np_rng.normal(0, scale, (self._feature_size, _HIDDEN)).astype(np.float64),
-                "b1": np.zeros(_HIDDEN, dtype=np.float64),
-                "W2": self._np_rng.normal(0, scale, (_HIDDEN, _HIDDEN)).astype(np.float64),
-                "b2": np.zeros(_HIDDEN, dtype=np.float64),
-                "W3": self._np_rng.normal(0, scale, (_HIDDEN, 1)).astype(np.float64),
-                "b3": np.zeros(1, dtype=np.float64),
+                "W1": self._np_rng.normal(0, scale, (self._state_size, _HIDDEN)),
+                "b1": np.zeros(_HIDDEN),
+                "W2": self._np_rng.normal(0, scale, (_HIDDEN, _HIDDEN)),
+                "b2": np.zeros(_HIDDEN),
+                "W3": self._np_rng.normal(0, scale, (_HIDDEN, 1)),
+                "b3": np.zeros(1),
             }
         else:
-            self._weights: np.ndarray = np.zeros(self._feature_size, dtype=np.float64)
+            self._weights: np.ndarray = np.zeros(self._state_size, dtype=np.float64)
+            self._bias: float = 0.0
 
     # ------------------------------------------------------------------
-    # Public interface
+    # Acting
     # ------------------------------------------------------------------
+
+    @property
+    def gamma(self) -> float:
+        return self._gamma
 
     def choose_action(self, state: GameState, player_id: int) -> TurnAction:
-        """Return a TurnAction using ε-greedy policy."""
-        legal = all_legal_turn_actions(state, player_id, self._data)
-        if not legal:
-            return TurnAction()
-        if self._rng.random() < self._epsilon:
-            return self._rng.choice(legal)
-        state_vec = encode_state(state, player_id, self._data, enhanced=self._enhanced_encoder)
-        q_values = [self._q_value(state_vec, i) for i in range(len(legal))]
-        return legal[int(np.argmax(q_values))]
+        """Return a legal TurnAction, epsilon-greedy over afterstate values."""
+        action, _after, _decision = self.decide(state, player_id)
+        return action
 
-    def choose_action_with_info(
+    def decide(
         self, state: GameState, player_id: int,
-    ) -> tuple[TurnAction, np.ndarray, int, int]:
-        """Return (action, state_vec, action_idx, n_legal) with cached info for training.
+    ) -> tuple[TurnAction, GameState, Decision]:
+        """Choose a move and return ``(action, afterstate, decision)``.
 
-        Always computes the state encoding (even on random picks) so the
-        caller can store it for the TD update without re-encoding later.
+        The afterstate is the state after the move, so the caller does not
+        need to apply it again. The decision carries what the TD update needs.
         """
-        legal = all_legal_turn_actions(state, player_id, self._data)
-        if not legal:
-            return TurnAction(), np.zeros(self._state_size, dtype=np.float32), 0, 0
-        state_vec = encode_state(state, player_id, self._data, enhanced=self._enhanced_encoder)
+        legal, afters, features, partials = self.preview_moves(state, player_id)
         if self._rng.random() < self._epsilon:
             idx = self._rng.randrange(len(legal))
-            return legal[idx], state_vec, idx, len(legal)
-        q_values = [self._q_value(state_vec, i) for i in range(len(legal))]
-        idx = int(np.argmax(q_values))
-        return legal[idx], state_vec, idx, len(legal)
+        else:
+            idx = self._best_index(self.move_scores(features, partials))
+        decision = Decision(
+            features=features,
+            partials=partials,
+            pre_partial=self.partial(state, player_id),
+            chosen=idx,
+        )
+        return legal[idx], afters[idx], decision
 
-    def update(
-        self,
-        state: GameState,
-        player_id: int,
-        action: TurnAction,
-        reward: float,
-        next_state: GameState,
-    ) -> None:
-        """TD(0) Q-learning weight update.
+    def preview_moves(
+        self, state: GameState, player_id: int,
+    ) -> tuple[list[TurnAction], list[GameState], np.ndarray, np.ndarray]:
+        """Simulate every legal move.
 
-        w ← w + α(r + γ max_a' Q(s',a') − Q(s,a)) ∇Q(s,a)
+        Returns ``(legal, afterstates, features, partials)`` where row ``i`` of
+        *features* encodes afterstate ``i`` and ``partials[i]`` is its partial
+        score.
         """
-        legal_cur = all_legal_turn_actions(state, player_id, self._data)
-        action_idx = next((i for i, a in enumerate(legal_cur) if a == action), 0)
+        legal = all_legal_turn_actions(state, player_id, self._data) or [TurnAction()]
+        afters = [apply_turn(state, player_id, a, self._data) for a in legal]
+        features = np.stack([
+            encode_state(a, player_id, self._data, enhanced=self._enhanced_encoder) for a in afters
+        ]).astype(np.float64)
+        partials = np.array([self.partial(a, player_id) for a in afters], dtype=np.float64)
+        return legal, afters, features, partials
 
-        state_vec = encode_state(state, player_id, self._data, enhanced=self._enhanced_encoder)
-        next_state_vec = encode_state(next_state, player_id, self._data, enhanced=self._enhanced_encoder)
+    def partial(self, state: GameState, player_id: int) -> float:
+        """Banked points now: own partial score, or its margin over the opponents."""
+        points = partial_scores(state, self._data)
+        if self._reward_mode == "score":
+            return float(points[player_id])
+        return margin(points, player_id, self._margin_reference)
 
-        legal_next = all_legal_turn_actions(next_state, player_id, self._data)
-        self.update_precomputed(state_vec, action_idx, reward, next_state_vec, len(legal_next))
+    def final_value(self, scores: list[ScoreBreakdown], player_id: int) -> float:
+        """The game result the value targets aim at, in the same units as :meth:`partial`.
 
-    def update_precomputed(
-        self,
-        state_vec: np.ndarray,
-        action_idx: int,
-        reward: float,
-        next_state_vec: np.ndarray,
-        n_legal_next: int,
-    ) -> None:
-        """TD(0) update using pre-computed state vectors (avoids re-encoding)."""
-        if n_legal_next > 0:
-            max_q_next = max(
-                self._q_value(next_state_vec, i) for i in range(n_legal_next)
-            )
-        else:
-            max_q_next = 0.0
+        A player's result is ``total + tokens_placed / 16``: the token count is
+        the tiebreaker, scaled to stay below one point.
+        """
+        results = [0.0] * len(scores)
+        for s in scores:
+            results[s.player_id] = s.total + s.tokens_placed / 16.0
+        if self._reward_mode == "score":
+            return results[player_id]
+        return margin(results, player_id, self._margin_reference)
 
-        q_sa = self._q_value(state_vec, action_idx)
-        delta = reward + self._gamma * max_q_next - q_sa
+    def move_scores(self, features: np.ndarray, partials: np.ndarray) -> np.ndarray:
+        """``partial_score(a') + V(a')`` per move: Q up to a per-state constant."""
+        return partials + self.values(features)
 
-        # Clip TD error to prevent weight explosion
-        delta = float(np.clip(delta, -10.0, 10.0))
+    def _best_index(self, scores: np.ndarray) -> int:
+        """Index of a best-scoring move, ties broken at random (requirement 14.1.7).
 
+        Taking the first maximum would pick by list position whenever values
+        tie, which they all do before training.
+        """
+        best = np.flatnonzero(scores >= scores.max() - _TIE_TOLERANCE)
+        return int(best[self._rng.randrange(len(best))])
+
+    # ------------------------------------------------------------------
+    # Value function
+    # ------------------------------------------------------------------
+
+    def values(self, features: np.ndarray) -> np.ndarray:
+        """V for each row of *features* (shape ``(n, state_size)``)."""
         if self._use_network:
-            self._update_network(state_vec, action_idx, delta)
+            p = self._params
+            h1 = np.maximum(0.0, features @ p["W1"] + p["b1"])
+            h2 = np.maximum(0.0, h1 @ p["W2"] + p["b2"])
+            return (h2 @ p["W3"] + p["b3"])[:, 0]
+        return features @ self._weights + self._bias
+
+    @property
+    def uses_network(self) -> bool:
+        return self._use_network
+
+    def parameters(self) -> dict[str, np.ndarray]:
+        """Every learned array, keyed as :meth:`save` writes them."""
+        if self._use_network:
+            return dict(self._params)
+        return {"weights": self._weights, "bias": np.array([self._bias])}
+
+    def first_layer_active(self, features: np.ndarray) -> np.ndarray:
+        """Per hidden unit, whether it is active for any row of *features*. Network only."""
+        p = self._params
+        return np.any(features @ p["W1"] + p["b1"] > 0.0, axis=0)
+
+    def value(self, x: np.ndarray) -> float:
+        """V for a single encoded afterstate."""
+        return float(self.values(x[np.newaxis, :])[0])
+
+    def update_value(self, x: np.ndarray, target: float) -> float:
+        """One TD step moving V(x) towards *target*. Returns the clipped error.
+
+        The error is clipped to ``td_clip``. When ``max_step_norm`` is set, the
+        whole parameter step is also scaled down to that L2 norm: the first
+        layer's gradient carries factors of W2 and W3, so a clipped error alone
+        does not bound the step once those grow (requirement 14.6.1).
+        """
+        delta = float(np.clip(target - self.value(x), -self._td_clip, self._td_clip))
+        if self._use_network:
+            params = self._params
+            grads = self._network_gradients(x)
         else:
-            phi = self._phi(state_vec, action_idx)
-            # L2 weight decay to prevent unbounded growth
-            self._weights *= (1.0 - self._weight_decay)
-            self._weights += self._alpha * delta * phi
+            params = {"weights": self._weights}
+            grads = {"weights": x}
+        steps = {k: self._alpha * delta * g for k, g in grads.items()}
+        bias_step = self._alpha * delta
+        if self._max_step_norm is not None:
+            norm = math.sqrt(sum(float(np.sum(s * s)) for s in steps.values()) + bias_step ** 2)
+            if norm > self._max_step_norm:
+                scale = self._max_step_norm / norm
+                steps = {k: s * scale for k, s in steps.items()}
+                bias_step *= scale
+        for key, step in steps.items():
+            params[key] *= (1.0 - self._weight_decay)
+            params[key] += step
+        if not self._use_network:
+            self._bias += bias_step
+        return delta
+
+    def _network_gradients(self, x: np.ndarray) -> dict[str, np.ndarray]:
+        """Gradient of V(x) with respect to each network parameter."""
+        p = self._params
+        z1 = x @ p["W1"] + p["b1"]
+        h1 = np.maximum(0.0, z1)
+        z2 = h1 @ p["W2"] + p["b2"]
+        h2 = np.maximum(0.0, z2)
+
+        dz2 = p["W3"][:, 0] * (z2 > 0)
+        dz1 = (dz2 @ p["W2"].T) * (z1 > 0)
+        return {
+            "W3": h2.reshape(-1, 1),
+            "b3": np.ones(1),
+            "W2": np.outer(h1, dz2),
+            "b2": dz2,
+            "W1": np.outer(x, dz1),
+            "b1": dz1,
+        }
+
+    # ------------------------------------------------------------------
+    # Persistence
+    # ------------------------------------------------------------------
 
     def save(self, path: Path) -> None:
-        """Serialise weights + hyperparameters to *path* (.npz)."""
+        """Serialise weights and hyperparameters to *path* (.npz)."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        config_arr = np.array([json.dumps(self._config)], dtype=object)
-        epsilon_arr = np.array([self._epsilon], dtype=np.float64)
+        arrays: dict[str, np.ndarray] = {
+            "config": np.array([json.dumps(self._config)], dtype=object),
+            "epsilon": np.array([self._epsilon], dtype=np.float64),
+            "action_encoding": np.array([ACTION_ENCODING], dtype=object),
+        }
         if self._use_network:
-            np.savez(
-                path,
-                config=config_arr,
-                epsilon=epsilon_arr,
-                W1=self._params["W1"],
-                b1=self._params["b1"],
-                W2=self._params["W2"],
-                b2=self._params["b2"],
-                W3=self._params["W3"],
-                b3=self._params["b3"],
-            )
+            arrays.update(self._params)
         else:
-            np.savez(path, weights=self._weights, config=config_arr, epsilon=epsilon_arr)
+            arrays["weights"] = self._weights
+            arrays["bias"] = np.array([self._bias], dtype=np.float64)
+        np.savez(path, **arrays)
 
     @classmethod
     def load(cls, path: Path, data: GameDataLoader) -> "QAgent":
-        """Deserialise weights + hyperparameters from *path* (.npz)."""
+        """Deserialise a model saved by :meth:`save`.
+
+        Raises LegacyModelError for models saved before the afterstate
+        encoding: their weights index list positions and cannot be reused.
+        """
         path = Path(path)
         npz = np.load(path, allow_pickle=True)
+        if "action_encoding" not in npz.files or str(npz["action_encoding"][0]) != ACTION_ENCODING:
+            raise LegacyModelError(
+                f"{path} predates the afterstate move encoding (requirement 14.1) and must be retrained."
+            )
         config = json.loads(str(npz["config"][0]))
         agent = cls(data=data, config=config)
         agent._epsilon = float(npz["epsilon"][0])
-        if config.get("use_network_approx", False):
-            agent._params = {
-                "W1": npz["W1"],
-                "b1": npz["b1"],
-                "W2": npz["W2"],
-                "b2": npz["b2"],
-                "W3": npz["W3"],
-                "b3": npz["b3"],
-            }
+        if agent._use_network:
+            agent._params = {k: npz[k] for k in ("W1", "b1", "W2", "b2", "W3", "b3")}
         else:
             agent._weights = npz["weights"]
+            agent._bias = float(npz["bias"][0])
         return agent
-
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
-
-    def _phi(self, state_vec: np.ndarray, action_idx: int) -> np.ndarray:
-        """Feature vector: [state_vec; one_hot(action_idx, MAX_ACTIONS_PER_TURN)]."""
-        one_hot = np.zeros(MAX_ACTIONS_PER_TURN, dtype=np.float32)
-        if 0 <= action_idx < MAX_ACTIONS_PER_TURN:
-            one_hot[action_idx] = 1.0
-        return np.concatenate([state_vec, one_hot]).astype(np.float64)
-
-    def _q_value(self, state_vec: np.ndarray, action_idx: int) -> float:
-        """Compute Q(s, action_idx)."""
-        phi = self._phi(state_vec, action_idx)
-        if self._use_network:
-            q, _ = self._forward(phi)
-            return q
-        return float(np.dot(self._weights, phi))
-
-    def _forward(self, x: np.ndarray) -> tuple[float, dict]:
-        """Feedforward pass. Returns (q_value, cache for backprop)."""
-        z1 = x @ self._params["W1"] + self._params["b1"]
-        h1 = np.maximum(0.0, z1)
-        z2 = h1 @ self._params["W2"] + self._params["b2"]
-        h2 = np.maximum(0.0, z2)
-        q = float((h2 @ self._params["W3"] + self._params["b3"])[0])
-        return q, {"x": x, "z1": z1, "h1": h1, "z2": z2, "h2": h2}
-
-    def _update_network(self, state_vec: np.ndarray, action_idx: int, delta: float) -> None:
-        """Gradient ascent on Q by delta (equivalent to minimising TD-error loss)."""
-        phi = self._phi(state_vec, action_idx)
-        _, cache = self._forward(phi)
-
-        # Gradient of Q w.r.t. each parameter (chain rule, output layer first)
-        dW3 = cache["h2"].reshape(-1, 1)
-        db3 = np.ones(1)
-
-        dh2 = self._params["W3"].flatten()
-        dz2 = dh2 * (cache["z2"] > 0).astype(np.float64)
-        dW2 = np.outer(cache["h1"], dz2)
-        db2 = dz2
-
-        dh1 = dz2 @ self._params["W2"].T
-        dz1 = dh1 * (cache["z1"] > 0).astype(np.float64)
-        dW1 = np.outer(cache["x"], dz1)
-        db1 = dz1
-
-        # Weight decay + gradient ascent: w += alpha * delta * grad_Q
-        for key in ("W1", "b1", "W2", "b2", "W3", "b3"):
-            self._params[key] *= (1.0 - self._weight_decay)
-        self._params["W1"] += self._alpha * delta * dW1
-        self._params["b1"] += self._alpha * delta * db1
-        self._params["W2"] += self._alpha * delta * dW2
-        self._params["b2"] += self._alpha * delta * db2
-        self._params["W3"] += self._alpha * delta * dW3
-        self._params["b3"] += self._alpha * delta * db3

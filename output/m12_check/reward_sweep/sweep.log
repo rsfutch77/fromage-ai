@@ -1,0 +1,44 @@
+Hyperparameter Sweep
+  Base config: output/m12_check/reward_sweep/base_config.json
+  Grid size:   4 combinations
+  Repeats:     3
+  Total runs:  12
+  Workers:     12
+  Games/run:   1500
+  Eval every:  500 games
+  Eval games:  50 (screening)
+  Final eval:  200 games each vs greedy and random
+  reward_mode: ['score', 'margin']
+  margin_reference: ['mean', 'best']
+
+Sweep: 4 configs x 3 repeat(s) = 12 runs x 1500 games, 12 workers
+  Sweep: completed runs ----------------------------- 12/12 0:25:52 eta 0:00:00
+
+Results written to output\m12_check\reward_sweep (sweep_results, sweep_summary,
+sweep_importance)
+               Top 4 of 4 settings vs greedy (equal share 0.25)                
+┌──────┬────────┬────────┬────────┬────────┬────────┬────────┬───────┬────────┐
+│      │ Median │ Pooled │ Best-… │        │        │  WR vs │       │        │
+│ Rank │     WR │    95% │   adj. │  Range │ Unhea… │ random │ rewa… │ margi… │
+├──────┼────────┼────────┼────────┼────────┼────────┼────────┼───────┼────────┤
+│    1 │  0.865 │  0.826 │  0.841 │   0.83 │    0/3 │  1.000 │ score │   best │
+│      │        │     to │        │     to │        │        │       │        │
+│      │        │  0.882 │        │   0.87 │        │        │       │        │
+│    2 │  0.858 │  0.830 │  0.834 │   0.85 │    0/3 │  0.995 │ score │   mean │
+│      │        │     to │        │     to │        │        │       │        │
+│      │        │  0.885 │        │   0.87 │        │        │       │        │
+│    3 │  0.845 │  0.811 │  0.820 │   0.83 │    0/3 │  1.000 │ marg… │   best │
+│      │        │     to │        │     to │        │        │       │        │
+│      │        │  0.870 │        │   0.85 │        │        │       │        │
+│    4 │  0.833 │  0.795 │  0.807 │   0.81 │    0/3 │  1.000 │ marg… │   mean │
+│      │        │     to │        │     to │        │        │       │        │
+│      │        │  0.856 │        │   0.84 │        │        │       │        │
+└──────┴────────┴────────┴────────┴────────┴────────┴────────┴───────┴────────┘
+  Parameter importance (permutation test on win rate vs   
+                         greedy)                          
+┌──────────────────┬─────────┬───────────────────────────┐
+│ Parameter        │ p-value │ Mean win rate by value    │
+├──────────────────┼─────────┼───────────────────────────┤
+│ reward_mode      │   0.025 │ margin=0.835; score=0.858 │
+│ margin_reference │   0.662 │ best=0.849; mean=0.844    │
+└──────────────────┴─────────┴───────────────────────────┘

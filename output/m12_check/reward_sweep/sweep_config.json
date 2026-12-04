@@ -1,0 +1,13 @@
+{
+  "base_config": "output/m12_check/reward_sweep/base_config.json",
+  "screening_games": 1500,
+  "screening_eval_interval": 500,
+  "screening_eval_games": 50,
+  "final_eval_games": 200,
+  "max_workers": 12,
+  "repeats": 3,
+  "grid": {
+    "reward_mode": ["score", "margin"],
+    "margin_reference": ["mean", "best"]
+  }
+}

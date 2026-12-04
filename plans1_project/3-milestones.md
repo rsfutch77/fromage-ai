@@ -639,3 +639,100 @@ A single training run with default parameters (`--games 8000`, `eval_interval=50
   - No existing requirements affected. This is new tooling (Milestone 11). Task 11.5 was revised: `evaluate_parallel` dropped in favour of simpler approach (parallelism at the run level, not the eval level).
 - [x] Check to make sure we have explicit imports and minimal coupling
   - All imports explicit. `sweep.py` depends on `training.py` and `data_loader.py` only. Correct dependency direction: `game/` ← `ai/` ← `sweep.py`.
+
+---
+
+## Milestone 12: Agent Validity & Measurement
+- **Focus**: Make the Q-agent able to tell its moves apart, add a greedy reference agent, and make evaluation able to show whether training worked. Then carry over the Carcassonne-ML lessons on reward, sweep statistics, network stability and report validity. Requirements section 14.
+
+### Context & Motivation
+
+Comparison with Carcassonne-ML found that the trained linear agent's features were `concat(state, one_hot(index in legal list))`. Under a linear model the state term is identical for every legal move, so the argmax depends only on a learned preference over list positions. The training log is consistent with that: the win rate stops moving at game 500 and the greedy mean score falls from 45 to 40 as exploration decays. The evaluation could not detect it: 100 games on seeds that overlap training, the agent always in seat 0, no interval. 30/100 has a Wilson 95% interval of about 0.22 to 0.40, which contains the 0.25 random rate.
+
+Parts A to C (14.1 to 14.3) are one unit: the agent fix cannot be judged without the greedy anchor and the corrected evaluation. Parts D to H (14.4 to 14.8) only make sense once part A shows learning against greedy, so they follow in this milestone in that order.
+
+### Plan Review
+- [x] Verify that the feature plan fully describes the intended feature, ensuring all details are present and unambiguous.
+  - The value target, terminal target, gamma default, tie rule, seat rotation and seed ranges are each stated in section 14. The one open choice (margin against mean or best opponent, 14.4.1) is settled by measurement in 14.4.2 rather than in advance.
+- [x] Confirm that all aspects of the feature plan are adequately addressed and covered by the defined requirements.
+  - Every finding of the Carcassonne comparison maps to a requirement: move encoding 14.1, greedy anchor 14.2, evaluation statistics 14.3, reward 14.4, sweep statistics 14.5, network stability 14.6, report validity 14.7, conventions 14.8. The move recommender stub stays in section 12, which this milestone unblocks.
+- [x] Ensure that all requirements pertinent to the feature are properly organized and allocated to the correct milestones.
+  - 10.1.1 (action one-hot) is superseded by 14.1 and noted there. Section 13 (learning charts) is unchanged apart from the checkpoint key fix in 14.6.3.
+- [x] Check that the files designated as outputs for the milestone are capable of completely containing the features planned for that specific milestone.
+  - Afterstate evaluation was measured before planning: 32 legal moves per decision on average, 87 us to apply and 160 us to encode each, about 8 ms per decision and 0.6 s per game single-threaded. Affordable for 8000-game runs and for the 19-worker sweep. Moving `evaluate` into its own module keeps `training.py` under 500 lines.
+- [x] Define convenient feature flags.
+  - `agent_config.json`: `reward_mode` (`score` | `margin`), `max_step_norm` (14.6.1). `evaluate(..., opponent="random"|"greedy")`. The action encoding is not a flag: the index encoding cannot learn, so it is removed rather than kept selectable.
+
+### Outputs
+- `src/game/scoring.py`: `partial_score`
+- `src/ai/q_agent.py`: afterstate value agent
+- `src/ai/greedy_agent.py`: one-ply greedy reference agent
+- `src/ai/evaluation.py`: `evaluate`, `wilson_interval`, evaluation seed range
+- `src/ai/training.py`: afterstate transitions and value targets; logs random and greedy evaluation and mean |V|
+- `src/ai/value_health.py`: ok, dead or diverged check of a value function
+- `src/analysis/sweep_stats.py`: median ranking, pooled Wilson intervals, best-of-N discount, permutation test
+- `src/analysis/signals.py`: hyperparameter signals, moved out of `exports.py`, with `value_health`
+- `src/train.py`, `src/sweep.py`: report intervals and the greedy result
+- `config/agent_config.json`: `gamma` 1.0, `value_target`, `reward_mode`
+- `tests/test_q_agent.py`, `tests/test_greedy_agent.py`, `tests/test_evaluation.py`, `tests/test_training.py`, `tests/test_value_health.py`, `tests/test_sweep_stats.py`
+
+### Coding Tasks
+
+#### Part A: Afterstate move encoding (14.1)
+- [x] 14.1.1 `partial_score` in `src/game/scoring.py`, shared by the agent, its TD targets and `GreedyAgent`
+- [x] 14.1.2 `QAgent` values each legal move by its afterstate
+- [x] 14.1.3 Points-remaining value target and terminal target
+- [x] 14.1.4 `gamma` defaults to 1.0
+- [x] 14.1.5 Saved models carry `action_encoding`; legacy models raise on load
+- [x] 14.1.6 Tests
+- [x] 14.1.7 Random tie-breaking among best moves
+- [x] 14.1.8 `value_target` config, Monte Carlo default; `value_abs` logged with a divergence warning
+
+#### Part B: Greedy reference agent (14.2)
+- [x] 14.2.1 `GreedyAgent`
+- [x] 14.2.2 Tests
+
+#### Part C: Evaluation (14.3)
+- [x] 14.3.1 `src/ai/evaluation.py` with `opponent` parameter
+- [x] 14.3.2 Held-out evaluation seeds, common across checkpoints
+- [x] 14.3.3 Seat rotation
+- [x] 14.3.4 Shared wins split
+- [x] 14.3.5 Wilson intervals
+- [x] 14.3.6 Training log and final table carry random and greedy results
+- [x] 14.3.7 Tests
+
+#### Part D: Reward on margin (14.4)
+- [x] 14.4.1 `reward_mode` config
+- [x] 14.4.2 Paired comparison of `score` and `margin`, recorded in research goals
+
+#### Part E: Sweep statistics (14.5)
+- [x] 14.5.1 Median ranking, diverged runs last
+- [x] 14.5.2 Wilson intervals and best-of-N discount
+- [x] 14.5.3 Permutation test for parameter importance
+- [x] 14.5.4 One BLAS thread per worker
+- [x] 14.5.5 Sweep ranks on the greedy evaluation
+
+#### Part F: Network stability (14.6)
+- [x] 14.6.1 Bound the whole update step
+- [x] 14.6.2 Dead network detection
+- [x] 14.6.3 Checkpoint weight-norm key fix
+
+#### Part G: Strategy report validity (14.7)
+- [x] 14.7.1 README headline and strategy summary regenerated from trained-agent games
+- [x] 14.7.2 Regenerate charts from trained-agent games
+- [x] 14.7.3 Mirror-match seat advantage
+
+#### Part H: Conventions (14.8)
+- [x] 14.8.1 `CLAUDE.md` additions
+- [x] 14.8.2 Tests write only to temporary directories
+- [x] 14.8.3 ASCII progress text
+
+#### Code Review Tasks
+- [x] Review if you made any files that are too long, try to keep them below around 500 lines
+  - New and changed files are all under 500: `sweep.py` 416 (was 492; ranking statistics moved to `src/analysis/sweep_stats.py`), `exports.py` 333 (was 578; signals moved to `src/analysis/signals.py`), `q_agent.py` 346, `training.py` about 310. `plots.py` (663) and `state_encoder.py` (514) were already over and are unchanged.
+- [x] Review for duplicated code and try to consolidate and use imports instead
+  - Seat win counting lived in both `train.py` and `mirror_match`; both now use `seat_win_rates` in `src/ai/evaluation.py`. Epsilon save and restore is one context manager shared by `evaluate` and `mirror_match`. `partial_scores` computes all four players' partial scores from one pass over placed cheese, and `partial_score` reuses it.
+- [x] Review if you made and changes that need to be propogated to requirements, milestones, or plans
+  - Found while implementing and added to section 14: 14.1.7 (random tie-break), 14.1.8 (Monte Carlo targets; TD(0) diverged), 14.8.3 (ASCII progress text), 14.7.4 (seat asymmetry, open). 14.4.2 result recorded in `5-research-goals.md`. `CLAUDE.md` records the value target and reward defaults. Outputs list updated.
+- [x] Check for to make sure we have explicit imports and minimal coupling
+  - No wildcard imports. Direction holds: `value_health` (ai) imports game and ai only; `sweep_stats` and `signals` (analysis) import ai and game; nothing in game or ai imports analysis. Charts read the database through `ResultsView`, so plot functions are unchanged.

@@ -1,0 +1,15 @@
+{
+  "epsilon_start": 1.0,
+  "epsilon_end": 0.05,
+  "epsilon_decay_games": 1000,
+  "alpha": 0.001,
+  "gamma": 1.0,
+  "value_target": "monte_carlo",
+  "reward_mode": "score",
+  "margin_reference": "mean",
+  "weight_decay": 1e-6,
+  "td_clip": 10.0,
+  "use_network_approx": false,
+  "eval_interval": 500,
+  "checkpoint_interval": 100000
+}

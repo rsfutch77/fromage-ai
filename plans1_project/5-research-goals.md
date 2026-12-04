@@ -413,3 +413,9 @@ All items now closed. ✅
 - Direction column in CSVs uses age labels (Bronze/Silver/Gold) directly
 
 *Last updated: 2026-03-24 — All research items closed. Ready to write `2-requirements.md` and `3-milestones.md`.*
+
+**2026-12-03** (Milestone 12, requirement 14.4.2): Reward on score vs margin.
+- Setup: sweep over `reward_mode` (score, margin) x `margin_reference` (mean, best), 3 repeats each, 1500 training games, Monte Carlo value targets, alpha 0.001, epsilon decay 1000. Each run evaluated on the same 200 held-out seeds with seats rotated, against three greedy agents. Files: `output/m12_check/reward_sweep/`.
+- Every run beat greedy: run win rates 0.81 to 0.87, against 0.25 for an equal player. Every run's value function was healthy.
+- `score` averaged 0.858 against greedy, `margin` 0.835 (permutation p = 0.025 over the 12 runs). `margin_reference` made no detectable difference (mean 0.844, best 0.849, p = 0.66).
+- Decision: keep `reward_mode: "score"` as the default. The virtual-score-difference gain seen in Carcassonne-ML does not carry over here; a likely reason is that Fromage has little direct interaction, so a player's own points carry almost all of the signal. The gap is small (about 2 points of win rate), so revisit if the agent starts contesting shared spaces such as the Villes.

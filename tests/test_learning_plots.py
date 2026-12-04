@@ -154,7 +154,7 @@ def test_chart_L4_q_weight_norms(models_dir, out_dir):
 # ---------------------------------------------------------------------------
 
 def test_write_hyperparameter_signals(log_path, models_dir, config_path, out_dir):
-    from src.analysis.exports import write_hyperparameter_signals
+    from src.analysis.signals import write_hyperparameter_signals
 
     out = out_dir / "hyperparameter_signals.csv"
     write_hyperparameter_signals(log_path, models_dir, config_path, out)
@@ -163,9 +163,10 @@ def test_write_hyperparameter_signals(log_path, models_dir, config_path, out_dir
 
     content = out.read_text(encoding="utf-8")
     assert "signal,value,unit,threshold,status,recommendation" in content
-    # Expect all 11 signals
+    # Expect all 12 signals
     lines = [ln for ln in content.strip().split("\n") if ln]
-    assert len(lines) == 12, f"Expected header + 11 signals, got {len(lines)} lines"
+    assert len(lines) == 13, f"Expected header + 12 signals, got {len(lines)} lines"
+    assert "value_health" in content
 
 
 # ---------------------------------------------------------------------------
@@ -194,3 +195,20 @@ def test_L4_skips_on_no_checkpoints(tmp_path):
     out = tmp_path / "should_not_exist.png"
     plot_q_weight_norms(empty_models, out)
     assert not out.exists()
+
+
+def test_checkpoint_weight_norm_reads_qagent_checkpoints(tmp_path: Path) -> None:
+    """Checkpoints written by QAgent.save yield a norm (requirement 14.6.3)."""
+    from src.ai.q_agent import QAgent
+    from src.analysis.signals import checkpoint_weight_norm
+    from src.game.data_loader import GameDataLoader
+
+    data = GameDataLoader()
+    for use_network in (False, True):
+        agent = QAgent(data=data, config={"use_network_approx": use_network}, seed=0)
+        if not use_network:
+            agent._weights[:] = 3.0
+        path = tmp_path / f"checkpoint_{int(use_network)}.npz"
+        agent.save(path)
+        norm = checkpoint_weight_norm(path)
+        assert norm is not None and norm > 0.0

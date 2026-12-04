@@ -1,20 +1,24 @@
 """Parallel hyperparameter sweep for Q-learning agent training.
 
-Runs multiple short training runs in parallel across CPU cores, each with
-a different hyperparameter config from a Cartesian product grid.  Produces
-a ranked comparison CSV so the best config can be identified before
-committing to a full-length training run.
+Runs short training runs in parallel, one per (setting, repeat), where the
+settings are the Cartesian product of the grid in the sweep config. Each run
+ends with a final evaluation against greedy and against random opponents
+and a value-function health check (``src.ai.value_health``). Settings are
+ranked by the median win rate against greedy across their repeats; see
+``src.analysis.sweep_stats`` for the ranking statistics.
 
-Supports ``"repeats": N`` in the sweep config to run each combo N times
-with different seeds, producing both a per-run CSV and an aggregated
-summary CSV with mean/std across repeats.
+Outputs in ``out_dir`` (default ``output/``):
+
+- ``sweep_results.csv``: one row per run
+- ``sweep_summary.csv``: one row per setting, ranked
+- ``sweep_importance.csv``: permutation test per swept parameter
 
 Usage::
 
     python -m src.sweep --config config/sweep_config.json --seed 42
     python -m src.sweep --dry-run
 
-See Milestone 11 in plans1_project/3-milestones.md.
+See Milestone 11 and requirements 14.5 in plans1_project/.
 """
 
 from __future__ import annotations
@@ -24,7 +28,6 @@ import csv
 import itertools
 import json
 import logging
-import math
 import multiprocessing
 import os
 import threading
@@ -36,6 +39,8 @@ from rich.progress import BarColumn, MofNCompleteColumn, Progress, SpinnerColumn
 from rich.table import Table
 
 from src.ai.training import evaluate, train_for_sweep
+from src.ai.value_health import value_health
+from src.analysis.sweep_stats import aggregate_results, permutation_importance, rank_runs
 from src.game.data_loader import GameDataLoader
 
 console = Console()
@@ -44,6 +49,15 @@ logger = logging.getLogger(__name__)
 
 # Sentinel value to signal the progress reader thread to stop.
 _POISON = None
+# BLAS thread variables set to 1 for every worker (requirement 14.5.4).
+_BLAS_THREAD_VARS: tuple[str, ...] = (
+    "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
+)
+
+
+def default_workers() -> int:
+    """All logical cores but one."""
+    return max(1, (os.cpu_count() or 2) - 1)
 
 
 # ---------------------------------------------------------------------------
@@ -80,18 +94,14 @@ def _run_single_config(args: tuple) -> dict:
 
     Accepts a single tuple for compatibility with ``Pool.map``:
     ``(run_id, combo_id, repeat, config, n_games, eval_interval,
-      eval_games, final_eval_games, seed, swept_keys)``.
+      eval_games, final_eval_games, seed, swept_keys)``. *seed* seeds the
+    agent's exploration; training and evaluation game seeds are fixed ranges.
     """
     run_id, combo_id, repeat, config, n_games, eval_interval, eval_games, final_eval_games, seed, swept_keys = args
-
-    if seed is not None:
-        import random
-        random.seed(seed + run_id)
 
     data = GameDataLoader()
     t0 = time.perf_counter()
 
-    # Signal that this run is starting
     if _progress_queue is not None:
         _progress_queue.put(("start", run_id, 0, n_games))
 
@@ -103,25 +113,32 @@ def _run_single_config(args: tuple) -> dict:
         eval_games=eval_games,
         progress_queue=_progress_queue,
         run_id=run_id,
+        seed=seed,
     )
 
-    final_result = evaluate(agent, final_eval_games, data)
+    vs_greedy = evaluate(agent, final_eval_games, data, opponent="greedy")
+    vs_random = evaluate(agent, final_eval_games, data, opponent="random")
+    health = value_health(agent, data)
     elapsed = time.perf_counter() - t0
-
-    # Extract swept params for the results row
-    swept_params = {k: config[k] for k in swept_keys if k in config}
 
     return {
         "run_id": run_id,
         "combo_id": combo_id,
         "repeat": repeat,
-        "win_rate": final_result["win_rate"],
-        "mean_pp": final_result["mean_pp"],
-        "pp_delta": final_result["mean_pp_delta_vs_random"],
+        "eval_games": final_eval_games,
+        "win_rate_greedy": vs_greedy["win_rate"],
+        "win_rate_greedy_low": vs_greedy["win_rate_low"],
+        "win_rate_greedy_high": vs_greedy["win_rate_high"],
+        "pp_delta_greedy": vs_greedy["mean_pp_delta"],
+        "win_rate_random": vs_random["win_rate"],
+        "pp_delta_random": vs_random["mean_pp_delta"],
+        "mean_pp": vs_greedy["mean_pp"],
+        "health": health["status"],
+        "value_abs": round(health["value_abs"], 2),
         "final_epsilon": round(agent._epsilon, 4),
         "elapsed_seconds": round(elapsed, 1),
         "eval_log": eval_log,
-        **swept_params,
+        **{k: config[k] for k in swept_keys if k in config},
     }
 
 
@@ -170,72 +187,17 @@ def _progress_reader(
 
 
 # ---------------------------------------------------------------------------
-# Aggregation
-# ---------------------------------------------------------------------------
-
-def _aggregate_results(
-    results: list[dict], swept_keys: list[str],
-) -> list[dict]:
-    """Group results by combo_id, compute mean/std for key metrics.
-
-    Returns one row per combo, sorted by mean_win_rate descending
-    (tiebreak by mean_pp_delta).
-    """
-    from collections import defaultdict
-
-    by_combo: dict[int, list[dict]] = defaultdict(list)
-    for r in results:
-        by_combo[r["combo_id"]].append(r)
-
-    aggregated: list[dict] = []
-    for combo_id, runs in by_combo.items():
-        n = len(runs)
-        win_rates = [r["win_rate"] for r in runs]
-        pp_deltas = [r["pp_delta"] for r in runs]
-        mean_pps = [r["mean_pp"] for r in runs]
-
-        mean_wr = sum(win_rates) / n
-        mean_ppd = sum(pp_deltas) / n
-        mean_pp = sum(mean_pps) / n
-
-        row: dict = {
-            "combo_id": combo_id,
-            "repeats": n,
-            "mean_win_rate": round(mean_wr, 4),
-            "std_win_rate": round(_std(win_rates), 4),
-            "mean_pp_delta": round(mean_ppd, 2),
-            "std_pp_delta": round(_std(pp_deltas), 2),
-            "mean_pp": round(mean_pp, 2),
-            "min_win_rate": round(min(win_rates), 4),
-            "max_win_rate": round(max(win_rates), 4),
-        }
-        # Copy swept params from first run (same for all repeats)
-        for k in swept_keys:
-            row[k] = runs[0].get(k)
-        aggregated.append(row)
-
-    aggregated.sort(key=lambda r: (-r["mean_win_rate"], -r["mean_pp_delta"]))
-    for rank, r in enumerate(aggregated, 1):
-        r["rank"] = rank
-    return aggregated
-
-
-def _std(values: list[float]) -> float:
-    if len(values) < 2:
-        return 0.0
-    mean = sum(values) / len(values)
-    return math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))
-
-
-# ---------------------------------------------------------------------------
 # Sweep runner
 # ---------------------------------------------------------------------------
 
-def run_sweep(sweep_config_path: Path, seed: int | None = None) -> list[dict]:
-    """Run a full hyperparameter sweep and write results CSV.
+def run_sweep(
+    sweep_config_path: Path,
+    seed: int | None = None,
+    out_dir: Path = Path("output"),
+) -> list[dict]:
+    """Run a full hyperparameter sweep and write its three CSVs to *out_dir*.
 
-    Returns per-run results sorted by win_rate descending.
-    If ``repeats > 1``, also writes an aggregated summary CSV.
+    Returns per-run results, ranked by ``sweep_stats.rank_runs``.
     """
     sweep_cfg = json.loads(Path(sweep_config_path).read_text())
     base_config = json.loads(Path(sweep_cfg["base_config"]).read_text())
@@ -244,24 +206,22 @@ def run_sweep(sweep_config_path: Path, seed: int | None = None) -> list[dict]:
     eval_interval = int(sweep_cfg.get("screening_eval_interval", 500))
     eval_games = int(sweep_cfg.get("screening_eval_games", 50))
     final_eval_games = int(sweep_cfg.get("final_eval_games", 100))
-    max_workers = sweep_cfg.get("max_workers") or os.cpu_count() or 4
+    max_workers = sweep_cfg.get("max_workers") or default_workers()
     repeats = int(sweep_cfg.get("repeats", 1))
 
     grid_combos = expand_grid(sweep_cfg["grid"])
     total_runs = len(grid_combos) * repeats
     console.print(
-        f"[bold]Sweep:[/bold] {len(grid_combos)} configs × {repeats} repeat(s) "
-        f"= {total_runs} runs × {n_games} games, {max_workers} workers"
+        f"[bold]Sweep:[/bold] {len(grid_combos)} configs x {repeats} repeat(s) "
+        f"= {total_runs} runs x {n_games} games, {max_workers} workers"
     )
 
-    # Build argument tuples: one per (combo, repeat)
     swept_keys = list(sweep_cfg["grid"].keys())
     work_items: list[tuple] = []
     run_id = 0
     for combo_id, combo in enumerate(grid_combos):
         config = {**base_config, **combo, "eval_interval": eval_interval}
         for repeat in range(repeats):
-            # Each repeat gets a different seed offset
             run_seed = (seed + run_id) if seed is not None else None
             work_items.append(
                 (run_id, combo_id, repeat, config, n_games, eval_interval,
@@ -269,10 +229,8 @@ def run_sweep(sweep_config_path: Path, seed: int | None = None) -> list[dict]:
             )
             run_id += 1
 
-    # Shared queue for worker -> parent progress messages
+    _limit_blas_threads()
     progress_queue: multiprocessing.Queue = multiprocessing.Queue()
-
-    # Set up rich progress display
     progress_bar = Progress(
         SpinnerColumn(),
         TextColumn("[bold blue]{task.description}"),
@@ -284,21 +242,14 @@ def run_sweep(sweep_config_path: Path, seed: int | None = None) -> list[dict]:
     )
 
     results: list[dict] = []
-
     with progress_bar:
-        overall_task = progress_bar.add_task(
-            "Sweep — completed runs", total=total_runs
-        )
-
-        # Start background thread to read progress messages
+        overall_task = progress_bar.add_task("Sweep: completed runs", total=total_runs)
         reader = threading.Thread(
             target=_progress_reader,
             args=(progress_queue, progress_bar, overall_task, n_games),
             daemon=True,
         )
         reader.start()
-
-        # Run all configs in parallel; workers send progress via the queue
         with multiprocessing.Pool(
             processes=max_workers,
             initializer=_pool_init,
@@ -306,126 +257,93 @@ def run_sweep(sweep_config_path: Path, seed: int | None = None) -> list[dict]:
         ) as pool:
             for result in pool.imap_unordered(_run_single_config, work_items):
                 results.append(result)
-
-        # Signal the reader thread to exit
         progress_queue.put(_POISON)
         reader.join(timeout=5)
 
-    # Sort per-run results: best win_rate first, tiebreak by pp_delta
-    results.sort(key=lambda r: (-r["win_rate"], -r["pp_delta"]))
-    for rank, r in enumerate(results, 1):
-        r["rank"] = rank
+    rank_runs(results)
+    summary = aggregate_results(results, swept_keys)
+    importance = permutation_importance(results, swept_keys, seed=seed or 0)
 
-    swept_keys = list(sweep_cfg["grid"].keys())
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    _write_csv(out_dir / "sweep_results.csv", results, _RUN_FIELDS + swept_keys)
+    _write_csv(out_dir / "sweep_summary.csv", summary, _SUMMARY_FIELDS + swept_keys)
+    _write_csv(out_dir / "sweep_importance.csv", importance, _IMPORTANCE_FIELDS)
+    console.print(f"\nResults written to [cyan]{out_dir}[/cyan] (sweep_results, sweep_summary, sweep_importance)")
 
-    # Write per-run CSV
-    _write_results_csv(results, swept_keys)
-
-    if repeats > 1:
-        # Write aggregated summary CSV and print it
-        aggregated = _aggregate_results(results, swept_keys)
-        _write_summary_csv(aggregated, swept_keys)
-        _print_top_summary(aggregated, swept_keys)
-    else:
-        _print_top_results(results, swept_keys)
-
+    _print_summary(summary, swept_keys, n_settings=len(grid_combos))
+    _print_importance(importance)
     return results
+
+
+def _limit_blas_threads() -> None:
+    """Set one BLAS thread for the workers this process is about to spawn."""
+    for var in _BLAS_THREAD_VARS:
+        os.environ[var] = "1"
 
 
 # ---------------------------------------------------------------------------
 # Output helpers
 # ---------------------------------------------------------------------------
 
-def _write_results_csv(results: list[dict], swept_keys: list[str]) -> None:
-    """Write per-run sweep results to ``output/sweep_results.csv``."""
-    Path("output").mkdir(parents=True, exist_ok=True)
-    out_path = Path("output") / "sweep_results.csv"
+_RUN_FIELDS: list[str] = [
+    "rank", "run_id", "combo_id", "repeat", "health", "value_abs",
+    "win_rate_greedy", "win_rate_greedy_low", "win_rate_greedy_high", "pp_delta_greedy",
+    "win_rate_random", "pp_delta_random", "mean_pp", "eval_games",
+    "final_epsilon", "elapsed_seconds",
+]
+_SUMMARY_FIELDS: list[str] = [
+    "rank", "combo_id", "repeats", "unhealthy_runs",
+    "median_win_rate", "mean_win_rate", "min_win_rate", "max_win_rate",
+    "pooled_low", "pooled_high", "best_of_n_adjusted",
+    "median_pp_delta", "median_win_rate_random",
+]
+_IMPORTANCE_FIELDS: list[str] = ["parameter", "between_ss", "p_value", "mean_by_value"]
 
-    fieldnames = [
-        "rank", "run_id", "combo_id", "repeat",
-        "win_rate", "mean_pp", "pp_delta",
-        "final_epsilon", "elapsed_seconds",
-    ] + swept_keys
 
-    with open(out_path, "w", newline="", encoding="utf-8") as f:
+def _write_csv(path: Path, rows: list[dict], fieldnames: list[str]) -> None:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
-        for r in results:
-            writer.writerow(r)
-
-    console.print(f"\nPer-run results written to [cyan]{out_path}[/cyan]")
+        writer.writerows(rows)
 
 
-def _write_summary_csv(aggregated: list[dict], swept_keys: list[str]) -> None:
-    """Write aggregated summary to ``output/sweep_summary.csv``."""
-    out_path = Path("output") / "sweep_summary.csv"
-
-    fieldnames = [
-        "rank", "combo_id", "repeats",
-        "mean_win_rate", "std_win_rate", "min_win_rate", "max_win_rate",
-        "mean_pp_delta", "std_pp_delta", "mean_pp",
-    ] + swept_keys
-
-    with open(out_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
-        writer.writeheader()
-        for r in aggregated:
-            writer.writerow(r)
-
-    console.print(f"Summary results written to [cyan]{out_path}[/cyan]")
-
-
-def _print_top_results(results: list[dict], swept_keys: list[str], n: int = 5) -> None:
-    """Print a rich table of the top *n* per-run results."""
-    table = Table(title=f"Top {min(n, len(results))} Sweep Results")
+def _print_summary(summary: list[dict], swept_keys: list[str], n_settings: int, n: int = 10) -> None:
+    """Rich table of the top *n* settings, ranked on win rate against greedy."""
+    table = Table(title=f"Top {min(n, len(summary))} of {n_settings} settings vs greedy (equal share 0.25)")
     table.add_column("Rank", style="bold", justify="right")
-    table.add_column("Run", justify="right")
-    table.add_column("Win Rate", justify="right", style="green")
-    table.add_column("PP Delta", justify="right", style="cyan")
-    table.add_column("Mean PP", justify="right")
-    table.add_column("Time (s)", justify="right")
+    table.add_column("Median WR", justify="right", style="green")
+    table.add_column("Pooled 95%", justify="right")
+    table.add_column("Best-of-N adj.", justify="right")
+    table.add_column("Range", justify="right", style="dim")
+    table.add_column("Unhealthy", justify="right")
+    table.add_column("WR vs random", justify="right", style="dim")
     for k in swept_keys:
         table.add_column(k, justify="right")
-
-    for r in results[:n]:
+    for r in summary[:n]:
         row = [
             str(r["rank"]),
-            str(r["run_id"]),
-            f"{r['win_rate']:.3f}",
-            f"{r['pp_delta']:+.1f}",
-            f"{r['mean_pp']:.1f}",
-            f"{r['elapsed_seconds']:.0f}",
+            f"{r['median_win_rate']:.3f}",
+            f"{r['pooled_low']:.3f} to {r['pooled_high']:.3f}",
+            f"{r['best_of_n_adjusted']:.3f}",
+            f"{r['min_win_rate']:.2f} to {r['max_win_rate']:.2f}",
+            f"{r['unhealthy_runs']}/{r['repeats']}",
+            f"{r['median_win_rate_random']:.3f}",
         ]
         row += [str(r.get(k, "")) for k in swept_keys]
         table.add_row(*row)
-
     console.print(table)
 
 
-def _print_top_summary(aggregated: list[dict], swept_keys: list[str], n: int = 10) -> None:
-    """Print a rich table of the top *n* aggregated combos."""
-    table = Table(title=f"Top {min(n, len(aggregated))} Configs (averaged across repeats)")
-    table.add_column("Rank", style="bold", justify="right")
-    table.add_column("Combo", justify="right")
-    table.add_column("Mean WR", justify="right", style="green")
-    table.add_column("Std WR", justify="right", style="dim")
-    table.add_column("Range WR", justify="right")
-    table.add_column("Mean PPD", justify="right", style="cyan")
-    for k in swept_keys:
-        table.add_column(k, justify="right")
-
-    for r in aggregated[:n]:
-        row = [
-            str(r["rank"]),
-            str(r["combo_id"]),
-            f"{r['mean_win_rate']:.3f}",
-            f"{r['std_win_rate']:.3f}",
-            f"{r['min_win_rate']:.2f}–{r['max_win_rate']:.2f}",
-            f"{r['mean_pp_delta']:+.1f}",
-        ]
-        row += [str(r.get(k, "")) for k in swept_keys]
-        table.add_row(*row)
-
+def _print_importance(importance: list[dict]) -> None:
+    if not importance:
+        return
+    table = Table(title="Parameter importance (permutation test on win rate vs greedy)")
+    table.add_column("Parameter", style="bold")
+    table.add_column("p-value", justify="right")
+    table.add_column("Mean win rate by value")
+    for r in importance:
+        table.add_row(r["parameter"], f"{r['p_value']:.3f}", r["mean_by_value"])
     console.print(table)
 
 
@@ -450,6 +368,12 @@ def _parse_args() -> argparse.Namespace:
         help="Optional global random seed for reproducibility",
     )
     parser.add_argument(
+        "--out",
+        type=Path,
+        default=Path("output"),
+        help="Directory for the sweep CSVs (default: output/)",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         default=False,
@@ -462,30 +386,30 @@ def main() -> None:
     args = _parse_args()
     sweep_cfg = json.loads(Path(args.config).read_text())
     grid_combos = expand_grid(sweep_cfg["grid"])
-    max_workers = sweep_cfg.get("max_workers") or os.cpu_count() or 4
+    max_workers = sweep_cfg.get("max_workers") or default_workers()
     repeats = int(sweep_cfg.get("repeats", 1))
     total_runs = len(grid_combos) * repeats
 
-    console.print(f"[bold]Hyperparameter Sweep[/bold]")
+    console.print("[bold]Hyperparameter Sweep[/bold]")
     console.print(f"  Base config: {sweep_cfg['base_config']}")
     console.print(f"  Grid size:   {len(grid_combos)} combinations")
     console.print(f"  Repeats:     {repeats}")
     console.print(f"  Total runs:  {total_runs}")
-    console.print(f"  Workers:     {max_workers} (CPU cores)")
+    console.print(f"  Workers:     {max_workers}")
     console.print(f"  Games/run:   {sweep_cfg.get('screening_games', 2000)}")
     console.print(f"  Eval every:  {sweep_cfg.get('screening_eval_interval', 500)} games")
     console.print(f"  Eval games:  {sweep_cfg.get('screening_eval_games', 50)} (screening)")
-    console.print(f"  Final eval:  {sweep_cfg.get('final_eval_games', 100)} games")
+    console.print(f"  Final eval:  {sweep_cfg.get('final_eval_games', 100)} games each vs greedy and random")
 
     for param, values in sweep_cfg["grid"].items():
         console.print(f"  {param}: {values}")
 
     if args.dry_run:
-        console.print("\n[yellow]Dry run — no training performed.[/yellow]")
+        console.print("\n[yellow]Dry run: no training performed.[/yellow]")
         return
 
     console.print()
-    run_sweep(args.config, seed=args.seed)
+    run_sweep(args.config, seed=args.seed, out_dir=args.out)
 
 
 if __name__ == "__main__":

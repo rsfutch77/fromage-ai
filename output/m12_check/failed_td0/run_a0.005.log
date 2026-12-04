@@ -1,0 +1,37 @@
+Training QAgent — 3000 games, config: output\m12_check\config_a0.005.json
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\tmog7\Desktop\Working\fromage_workspace\fromage\src\train.py", line 226, in <module>
+    main()
+  File "C:\Users\tmog7\Desktop\Working\fromage_workspace\fromage\src\train.py", line 168, in main
+    agent = train(n_games=args.games, data=data, config_path=args.config)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\tmog7\Desktop\Working\fromage_workspace\fromage\src\ai\training.py", line 87, in train
+    with progress_bar:
+         ^^^^^^^^^^^^
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\site-packages\rich\progress.py", line 1190, in __exit__
+    self.stop()
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\site-packages\rich\progress.py", line 1176, in stop
+    self.live.stop()
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\site-packages\rich\live.py", line 162, in stop
+    with self.console:
+         ^^^^^^^^^^^^
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\site-packages\rich\console.py", line 870, in __exit__
+    self._exit_buffer()
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\site-packages\rich\console.py", line 826, in _exit_buffer
+    self._check_buffer()
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\site-packages\rich\console.py", line 2042, in _check_buffer
+    self._write_buffer()
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\site-packages\rich\console.py", line 2078, in _write_buffer
+    legacy_windows_render(buffer, LegacyWindowsTerm(self.file))
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\site-packages\rich\_windows_renderer.py", line 17, in legacy_windows_render
+    term.write_styled(text, style)
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\site-packages\rich\_win32_console.py", line 441, in write_styled
+    self.write_text(text)
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\site-packages\rich\_win32_console.py", line 402, in write_text
+    self.write(text)
+  File "C:\Users\tmog7\.pyenv\pyenv-win\versions\3.12.10\Lib\encodings\cp1252.py", line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'charmap' codec can't encode character '\u03b5' in position 0: character maps to <undefined>
