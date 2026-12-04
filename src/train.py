@@ -12,6 +12,7 @@ See requirements section 11.2.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import random
 import time
@@ -210,6 +211,23 @@ def _generate_learning_plots(config_path: Path, out_dir: Path) -> None:
     console.print(f"Wrote hyperparameter signals to [cyan]{signals_path}[/cyan]")
 
 
+def _write_final_eval(args: argparse.Namespace, results: list[dict]) -> Path:
+    """Write the final evaluation to OUT/final_eval.json, so runs on other machines can be combined."""
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "final_eval.json"
+    record = {
+        "model": str(args.model) if args.model else None,
+        "config": None if args.model else str(args.config),
+        "games": None if args.model else args.games,
+        "seed": args.seed,
+        "eval_games": args.eval_games,
+        "results": results,
+    }
+    path.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    return path
+
+
 def main() -> None:
     args = _parse_args()
 
@@ -223,7 +241,7 @@ def main() -> None:
         agent = QAgent.load(args.model, data)
     else:
         console.print(f"[bold]Training QAgent[/bold] — {args.games} games, config: {args.config}")
-        agent = train(n_games=args.games, data=data, config_path=args.config)
+        agent = train(n_games=args.games, data=data, config_path=args.config, seed=args.seed)
 
     console.print(
         f"\n[bold green]{'Model loaded' if args.model else 'Training complete'}.[/bold green] "
@@ -244,8 +262,10 @@ def main() -> None:
     table.add_column("Wilson 95%", justify="right")
     table.add_column("Mean PP", justify="right")
     table.add_column("PP Delta", justify="right")
+    results = []
     for opponent in OPPONENTS:
         result = evaluate(agent, args.eval_games, data, opponent=opponent)
+        results.append(result)
         table.add_row(
             opponent,
             f"{result['win_rate']:.3f}",
@@ -254,6 +274,7 @@ def main() -> None:
             f"{result['mean_pp_delta']:+.1f}",
         )
     console.print(table)
+    _write_final_eval(args, results)
 
     if args.learning_plots:
         _generate_learning_plots(args.config, Path(args.out))

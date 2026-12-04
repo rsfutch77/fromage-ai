@@ -9,7 +9,7 @@ import pytest
 from src.game.board import rotate_board, retrieve_workers, setup_game, is_game_over
 from src.game.data_loader import GameDataLoader
 from src.game.state import GameState
-from src.game.types import ResourceType, VenueType, WorkerLocation
+from src.game.types import RESOURCE_ORDER, ResourceType, VenueType, WorkerLocation
 
 
 @pytest.fixture(scope="module")
@@ -117,8 +117,26 @@ def test_setup_game_same_seed_reproducible(loader):
     s_a = setup_game(loader, seed=42)
     s_b = setup_game(loader, seed=42)
     assert s_a.resource_tile_orientation == s_b.resource_tile_orientation
+    assert s_a.rotation_index == s_b.rotation_index
     assert [p.board_id for p in s_a.players] == [p.board_id for p in s_b.players]
     assert [c.cheese_type for c in s_a.order_card_deck] == [c.cheese_type for c in s_b.order_card_deck]
+
+
+def test_setup_game_draws_board_orientation(loader):
+    """Starting rotation and resource tile orientation both vary across seeds."""
+    states = [setup_game(loader, seed=s) for s in range(40)]
+    assert {s.rotation_index for s in states} == {0, 1, 2, 3}
+    assert {s.resource_tile_orientation for s in states} == {0, 1, 2, 3}
+
+
+def test_setup_game_starting_resources_follow_orientation(loader):
+    """Two of the resource left of the facing one, one of the opposite one."""
+    for seed in range(12):
+        state = setup_game(loader, seed=seed)
+        for pid, player in enumerate(state.players):
+            facing = (pid + state.resource_tile_orientation) % 4
+            assert player.resources[RESOURCE_ORDER[(facing + 1) % 4]] == 2
+            assert player.resources[RESOURCE_ORDER[(facing + 2) % 4]] == 1
 
 
 # ---------------------------------------------------------------------------
@@ -188,11 +206,11 @@ def test_resource_facing_covers_all_resources(loader):
 
 def test_venue_facing_changes_with_rotation(loader):
     state = setup_game(loader, seed=5)
-    venue_rot0 = state.venue_facing(0)
+    venue_before = state.venue_facing(0)
     s2 = copy.deepcopy(state)
-    s2.rotation_index = 1
-    venue_rot1 = s2.venue_facing(0)
-    assert venue_rot0 != venue_rot1
+    s2.rotation_index = (state.rotation_index + 1) % 4
+    venue_after = s2.venue_facing(0)
+    assert venue_before != venue_after
 
 
 # ---------------------------------------------------------------------------

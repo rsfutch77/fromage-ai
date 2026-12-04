@@ -64,7 +64,9 @@ EVAL_GAMES: int = 100
 VALUE_TARGETS: tuple[str, ...] = ("monte_carlo", "td0")
 
 
-def train(n_games: int, data: "GameDataLoader", config_path: Path) -> QAgent:
+def train(
+    n_games: int, data: "GameDataLoader", config_path: Path, seed: int | None = None,
+) -> QAgent:
     """Train a QAgent via self-play for *n_games* games.
 
     One QAgent plays all four seats. Every ``eval_interval`` games it is
@@ -72,7 +74,8 @@ def train(n_games: int, data: "GameDataLoader", config_path: Path) -> QAgent:
     the ``training_log`` path in the config (default
     ``output/training_log.jsonl``). Checkpoints go to ``models/`` every
     ``checkpoint_interval`` games and the final model to
-    ``models/trained_agent.npz``.
+    ``models/trained_agent.npz``. *seed* seeds the agent's exploration and
+    tie-breaks, so the same seed and config reproduce the run.
     """
     config = json.loads(Path(config_path).read_text())
 
@@ -86,7 +89,7 @@ def train(n_games: int, data: "GameDataLoader", config_path: Path) -> QAgent:
     model_save_dir.mkdir(parents=True, exist_ok=True)
     log_path.write_text("", encoding="utf-8")
 
-    agent = QAgent(data=data, config=config)
+    agent = QAgent(data=data, config=config, seed=seed)
     window = _Window()
     target_mode = _value_target(config)
 

@@ -35,6 +35,7 @@
 - Always 4 players — no variable player count logic anywhere
 - Board rotation IS the aging mechanic — no separate age counter needed
 - `direction` column in CSVs = age tier (Bronze/Silver/Gold); rename to `age` on load
+- `setup_game` draws the starting `rotation_index` and the `resource_tile_orientation` per game (rulebook setup). Fixing them gives each seat the same starting venue and resources every game and a seat advantage of up to 0.2 in win rate.
 - Customer token arrangement is fixed (not randomized) per `data/customer_tokens.csv`
 - Order cards are generated programmatically (4 per type×age = 36 total), not loaded from CSV
 - Q-learning only — numpy, no PyTorch/TensorFlow

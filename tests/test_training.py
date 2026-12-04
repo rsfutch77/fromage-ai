@@ -58,6 +58,15 @@ def test_train_returns_qagent(data: GameDataLoader, mini_config: Path) -> None:
     assert isinstance(result, QAgent)
 
 
+def test_train_seed_reproduces_run(data: GameDataLoader, mini_config: Path) -> None:
+    """The same seed and config give the same weights; another seed does not."""
+    a = train(n_games=6, data=data, config_path=mini_config, seed=7)
+    b = train(n_games=6, data=data, config_path=mini_config, seed=7)
+    c = train(n_games=6, data=data, config_path=mini_config, seed=8)
+    assert np.array_equal(a._weights, b._weights)
+    assert not np.array_equal(a._weights, c._weights)
+
+
 def test_evaluate_keys(data: GameDataLoader, mini_config: Path) -> None:
     """evaluate() is re-exported from training and keeps the original keys."""
     import json

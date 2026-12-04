@@ -1,0 +1,11 @@
+policy=random arm=C games=2000
+  seat 0: win 0.184 (0.167 to 0.201)  mean score 44.0
+  seat 1: win 0.255 (0.237 to 0.275)  mean score 46.8
+  seat 2: win 0.343 (0.323 to 0.365)  mean score 48.9
+  seat 3: win 0.218 (0.200 to 0.236)  mean score 45.2
+  start FROMAGERIE: win 0.184 (0.167 to 0.201)  mean score 44.0  (n=2000)
+  start BISTRO    : win 0.255 (0.237 to 0.275)  mean score 46.8  (n=2000)
+  start VILLES    : win 0.343 (0.323 to 0.365)  mean score 48.9  (n=2000)
+  start FESTIVAL  : win 0.218 (0.200 to 0.236)  mean score 45.2  (n=2000)
+  game length in rotations: {13: 5, 14: 49, 15: 137, 16: 286, 17: 376, 18: 438, 19: 340, 20: 213, 21: 99, 22: 34, 23: 16, 24: 5, 25: 2}
+JSON {"policy": "random", "arm": "C", "games": 2000, "seat_win": [0.18375, 0.2551666666666667, 0.34341666666666665, 0.21766666666666667], "venue_win": {"FROMAGERIE": 0.18375, "BISTRO": 0.2551666666666667, "VILLES": 0.34341666666666665, "FESTIVAL": 0.21766666666666667}, "lengths": {"13": 5, "14": 49, "15": 137, "16": 286, "17": 376, "18": 438, "19": 340, "20": 213, "21": 99, "22": 34, "23": 16, "24": 5, "25": 2}}

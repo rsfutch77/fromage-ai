@@ -1,0 +1,11 @@
+policy=greedy arm=C games=1000
+  seat 0: win 0.141 (0.120 to 0.163)  mean score 53.0
+  seat 1: win 0.323 (0.294 to 0.352)  mean score 57.6
+  seat 2: win 0.335 (0.306 to 0.365)  mean score 57.8
+  seat 3: win 0.202 (0.178 to 0.228)  mean score 55.0
+  start FROMAGERIE: win 0.141 (0.120 to 0.163)  mean score 53.0  (n=1000)
+  start BISTRO    : win 0.323 (0.294 to 0.352)  mean score 57.6  (n=1000)
+  start VILLES    : win 0.335 (0.306 to 0.365)  mean score 57.8  (n=1000)
+  start FESTIVAL  : win 0.202 (0.178 to 0.228)  mean score 55.0  (n=1000)
+  game length in rotations: {12: 2, 13: 38, 14: 221, 15: 399, 16: 248, 17: 79, 18: 9, 19: 4}
+JSON {"policy": "greedy", "arm": "C", "games": 1000, "seat_win": [0.1405, 0.3225, 0.335, 0.202], "venue_win": {"FROMAGERIE": 0.1405, "BISTRO": 0.3225, "VILLES": 0.335, "FESTIVAL": 0.202}, "lengths": {"12": 2, "13": 38, "14": 221, "15": 399, "16": 248, "17": 79, "18": 9, "19": 4}}
