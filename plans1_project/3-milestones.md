@@ -700,6 +700,7 @@ Parts A to C (14.1 to 14.3) are one unit: the agent fix cannot be judged without
 - [x] 14.3.5 Wilson intervals
 - [x] 14.3.6 Training log and final table carry random and greedy results
 - [x] 14.3.7 Tests
+- [ ] 14.3.8 Reseed the agent tie-breaks per evaluation game
 
 #### Part D: Reward on margin (14.4)
 - [x] 14.4.1 `reward_mode` config
@@ -716,6 +717,7 @@ Parts A to C (14.1 to 14.3) are one unit: the agent fix cannot be judged without
 - [x] 14.6.1 Bound the whole update step
 - [x] 14.6.2 Dead network detection
 - [x] 14.6.3 Checkpoint weight-norm key fix
+- [ ] 14.6.4 Weight drift late in training (alpha decay or checkpoint averaging)
 
 #### Part G: Strategy report validity (14.7)
 - [x] 14.7.1 README headline and strategy summary regenerated from trained-agent games
@@ -723,6 +725,7 @@ Parts A to C (14.1 to 14.3) are one unit: the agent fix cannot be judged without
 - [x] 14.7.3 Mirror-match seat advantage
 - [x] 14.7.4 Random board orientation in `setup_game`
 - [ ] 14.7.5 Orders starting resource against the rulebook
+- [ ] 14.7.6 Turn-order advantage under trained play
 
 #### Part H: Conventions (14.8)
 - [x] 14.8.1 `CLAUDE.md` additions
@@ -736,6 +739,6 @@ Parts A to C (14.1 to 14.3) are one unit: the agent fix cannot be judged without
 - [x] Review for duplicated code and try to consolidate and use imports instead
   - Seat win counting lived in both `train.py` and `mirror_match`; both now use `seat_win_rates` in `src/ai/evaluation.py`. Epsilon save and restore is one context manager shared by `evaluate` and `mirror_match`. `partial_scores` computes all four players' partial scores from one pass over placed cheese, and `partial_score` reuses it.
 - [x] Review if you made and changes that need to be propogated to requirements, milestones, or plans
-  - Found while implementing and added to section 14: 14.1.7 (random tie-break), 14.1.8 (Monte Carlo targets; TD(0) diverged), 14.8.3 (ASCII progress text), 14.7.4 (seat asymmetry: random board orientation), 14.7.5 (Orders starting rule, open). 14.4.2 result recorded in `5-research-goals.md`. `CLAUDE.md` records the value target and reward defaults. Outputs list updated.
+  - Found while implementing and added to section 14: 14.1.7 (random tie-break), 14.1.8 (Monte Carlo targets; TD(0) diverged), 14.8.3 (ASCII progress text), 14.7.4 (seat asymmetry: random board orientation), 14.7.5 (Orders starting rule, open), 14.6.4 (weight drift late in training, open), 14.3.8 (evaluation tie-breaks, open), 14.7.6 (turn order under trained play, open). 14.4.2 and the training-length result recorded in `5-research-goals.md`. `CLAUDE.md` records the value target and reward defaults. Outputs list updated.
 - [x] Check for to make sure we have explicit imports and minimal coupling
   - No wildcard imports. Direction holds: `value_health` (ai) imports game and ai only; `sweep_stats` and `signals` (analysis) import ai and game; nothing in game or ai imports analysis. Charts read the database through `ResultsView`, so plot functions are unchanged.

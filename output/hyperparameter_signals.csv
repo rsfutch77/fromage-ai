@@ -4,10 +4,10 @@ epsilon_floor,0.0500,,<= 0.05,OK,Floor reached.
 games_to_epsilon_floor,2500,games,,OK,Floor reached at game 2500.
 win_rate_final,1.0000,,> 0.30 OK; > 0.25 WARN; else CRIT,OK,Agent is winning above baseline.
 win_rate_peak,1.0000,,> 0.30,OK,Peak win rate exceeds baseline.
-win_rate_plateau_game,1000,games,,OK,Win rate plateaued at game 1000.
-score_mean_final,57.79,pts,,OK,Final mean score is 57.8.
-score_std_final,3.65,pts,,OK,Score variance is reasonable.
+win_rate_plateau_game,1500,games,,OK,Win rate plateaued at game 1500.
+score_mean_final,59.62,pts,,OK,Final mean score is 59.6.
+score_std_final,4.27,pts,,OK,Score variance is reasonable.
 score_std_trend,↓,,decreasing = OK,OK,Score variance is narrowing (policy converging).
-weight_norm_final,17.0067,,,OK,Final weight norm is 17.01.
-weight_norm_delta,+1.4615,,< 10% change = stable,OK,Weights are stable.
-value_health,ok,,ok,OK,Value function distinguishes moves and stays in a plausible range. Mean |V| 53.5.
+weight_norm_final,17.6240,,,OK,Final weight norm is 17.62.
+weight_norm_delta,+2.2232,,< 10% change = stable,WARN,Weights are still shifting; consider more training.
+value_health,ok,,ok,OK,Value function distinguishes moves and stays in a plausible range. Mean |V| 54.9.

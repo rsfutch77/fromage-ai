@@ -1,0 +1,41 @@
+{
+  "model": null,
+  "config": "C:\\Users\\rfutch\\AppData\\Local\\crucible\\work\\fromage-rs-s0\\_out\\config.json",
+  "games": 3000,
+  "seed": 0,
+  "eval_games": 500,
+  "results": [
+    {
+      "opponent": "random",
+      "n_games": 500,
+      "win_rate": 0.996,
+      "win_rate_low": 0.9855342846565502,
+      "win_rate_high": 0.9989023694871824,
+      "mean_pp": 75.176,
+      "mean_pp_delta": 40.30866666666668,
+      "mean_pp_delta_vs_random": 40.30866666666668,
+      "wins_by_seat": [
+        125.0,
+        124.0,
+        124.0,
+        125.0
+      ]
+    },
+    {
+      "opponent": "greedy",
+      "n_games": 500,
+      "win_rate": 0.77,
+      "win_rate_low": 0.7311377810040138,
+      "win_rate_high": 0.8047450750822922,
+      "mean_pp": 68.526,
+      "mean_pp_delta": 16.861333333333373,
+      "mean_pp_delta_vs_random": 16.861333333333373,
+      "wins_by_seat": [
+        97.5,
+        98.0,
+        93.5,
+        96.0
+      ]
+    }
+  ]
+}

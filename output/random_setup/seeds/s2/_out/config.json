@@ -1,0 +1,16 @@
+{
+  "epsilon_start": 1.0,
+  "epsilon_end": 0.05,
+  "epsilon_decay_games": 2000,
+  "alpha": 0.0003,
+  "gamma": 1.0,
+  "value_target": "monte_carlo",
+  "weight_decay": 1e-06,
+  "td_clip": 10.0,
+  "model_save_dir": "C:\\Users\\rfutch\\AppData\\Local\\crucible\\work\\fromage-rs-s2\\_out\\models",
+  "training_log": "C:\\Users\\rfutch\\AppData\\Local\\crucible\\work\\fromage-rs-s2\\_out\\training_log.jsonl",
+  "use_network_approx": false,
+  "eval_interval": 500,
+  "eval_games": 100,
+  "checkpoint_interval": 1000
+}
