@@ -185,3 +185,24 @@ def test_run_sweep_with_repeats(tmp_path: Path) -> None:
     assert "median_win_rate" in header
     assert "best_of_n_adjusted" in header
     assert (tmp_path / "out" / "sweep_importance.csv").exists()
+
+
+def test_repeats_are_evaluated_on_disjoint_games(monkeypatch) -> None:
+    """Repeat r plays evaluation games r * n to r * n + n - 1."""
+    import src.sweep as sweep
+
+    starts = []
+
+    def fake_evaluate(agent, n_games, data, opponent="random", first_game=0):
+        starts.append(first_game)
+        return {"win_rate": 0.5, "win_rate_low": 0.4, "win_rate_high": 0.6,
+                "mean_pp_delta": 0.0, "mean_pp": 0.0}
+
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(sweep, "train_for_sweep", lambda **kw: (SimpleNamespace(_epsilon=0.05), []))
+    monkeypatch.setattr(sweep, "evaluate", fake_evaluate)
+    monkeypatch.setattr(sweep, "value_health", lambda agent, data: {"status": "ok", "value_abs": 0.0})
+    for repeat in (0, 2):
+        _run_single_config((0, 0, repeat, {}, 1, 1, 1, 50, None, []))
+    assert starts == [0, 0, 100, 100]

@@ -18,7 +18,7 @@ from src.analysis.plots import (
     plot_q_weight_norms,
     plot_win_rate_vs_training,
 )
-from src.analysis.signals import write_hyperparameter_signals
+from src.analysis.signals import last_logged_game, write_hyperparameter_signals
 
 config_path = Path(sys.argv[1])
 out_dir = Path(sys.argv[2])
@@ -31,6 +31,6 @@ plots.mkdir(parents=True, exist_ok=True)
 plot_epsilon_decay(log_path, config, plots / "chart_L1_epsilon_decay.png")
 plot_win_rate_vs_training(log_path, plots / "chart_L2_win_rate_vs_training.png")
 plot_mean_score_training(log_path, plots / "chart_L3_mean_score_training.png")
-plot_q_weight_norms(models_dir, plots / "chart_L4_q_weight_norms.png")
+plot_q_weight_norms(models_dir, plots / "chart_L4_q_weight_norms.png", max_game=last_logged_game(log_path))
 write_hyperparameter_signals(log_path, models_dir, config_path, out_dir / "hyperparameter_signals.csv")
 print("done")

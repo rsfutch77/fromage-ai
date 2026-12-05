@@ -211,3 +211,20 @@ def test_checkpoint_written(data: GameDataLoader, tmp_path: Path) -> None:
     checkpoints = list(models_dir.glob("checkpoint_*.npz"))
     assert len(checkpoints) >= 1, "No checkpoint file written"
     assert (models_dir / "trained_agent.npz").exists(), "Final model not saved"
+
+
+def test_rejected_config_keeps_previous_log(data: GameDataLoader, tmp_path: Path) -> None:
+    """A config train() rejects must not clear the log of the previous run."""
+    import json
+
+    log = tmp_path / "training_log.jsonl"
+    log.write_text('{"game": 500}\n', encoding="utf-8")
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({
+        "value_target": "monte-carlo",
+        "training_log": str(log),
+        "model_save_dir": str(tmp_path / "models"),
+    }), encoding="utf-8")
+    with pytest.raises(ValueError):
+        train(n_games=1, data=data, config_path=bad)
+    assert log.read_text(encoding="utf-8") == '{"game": 500}\n'

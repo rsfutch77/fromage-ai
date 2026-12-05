@@ -178,7 +178,7 @@ def _generate_learning_plots(config_path: Path, out_dir: Path) -> None:
     """Generate L1–L4 learning charts and hyperparameter signals CSV."""
     import json as _json
 
-    from src.analysis.signals import write_hyperparameter_signals
+    from src.analysis.signals import last_logged_game, write_hyperparameter_signals
     from src.analysis.plots import (
         plot_epsilon_decay,
         plot_mean_score_training,
@@ -203,7 +203,7 @@ def _generate_learning_plots(config_path: Path, out_dir: Path) -> None:
     plot_epsilon_decay(log_path, config, plots_dir / "chart_L1_epsilon_decay.png")
     plot_win_rate_vs_training(log_path, plots_dir / "chart_L2_win_rate_vs_training.png")
     plot_mean_score_training(log_path, plots_dir / "chart_L3_mean_score_training.png")
-    plot_q_weight_norms(models_dir, plots_dir / "chart_L4_q_weight_norms.png")
+    plot_q_weight_norms(models_dir, plots_dir / "chart_L4_q_weight_norms.png", max_game=last_logged_game(log_path))
 
     signals_path = out_dir / "hyperparameter_signals.csv"
     write_hyperparameter_signals(log_path, models_dir, config_path, signals_path)
@@ -211,10 +211,16 @@ def _generate_learning_plots(config_path: Path, out_dir: Path) -> None:
 
 
 def _write_final_eval(args: argparse.Namespace, results: list[dict]) -> Path:
-    """Write the final evaluation to OUT/final_eval.json, so runs on other machines can be combined."""
+    """Write the final evaluation to OUT, so runs on other machines can be combined.
+
+    A training run writes ``final_eval.json``, which records its config,
+    game count and seed. Evaluating a saved model (``--model``) writes
+    ``model_eval.json`` instead, so it never replaces a training record in
+    the same directory.
+    """
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / "final_eval.json"
+    path = out_dir / ("model_eval.json" if args.model else "final_eval.json")
     record = {
         "model": str(args.model) if args.model else None,
         "config": None if args.model else str(args.config),

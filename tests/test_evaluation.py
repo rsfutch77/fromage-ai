@@ -144,3 +144,17 @@ def test_mirror_match_agent_reproducible_and_returns_results(data):
     assert len(second["results"]) == 3
     assert [r.scores for r in first["results"]] == [r.scores for r in second["results"]]
     assert first["seat_win_rate"] == second["seat_win_rate"]
+
+
+def test_evaluate_first_game_offsets_seeds_and_seats(data, monkeypatch):
+    seeds = []
+
+    def fake_run_game(agents, data, seed=None):
+        seeds.append(seed)
+        scores = [SimpleNamespace(player_id=p, total=10) for p in range(4)]
+        return SimpleNamespace(scores=scores, winner_ids=[1])
+
+    monkeypatch.setattr(evaluation, "run_game", fake_run_game)
+    result = evaluate(RandomAgent(data, seed=0), n_games=2, data=data, first_game=5)
+    assert seeds == [eval_seed(5), eval_seed(6)]
+    assert result["wins_by_seat"] == [0.0, 1.0, 0.0, 0.0]

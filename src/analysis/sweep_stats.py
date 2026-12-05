@@ -8,7 +8,9 @@ evaluation against three greedy opponents), ``pp_delta_greedy``,
   by win rate against greedy.
 - ``aggregate_results``: one row per setting, ranked by the median of its
   repeats. A setting with any unhealthy repeat ranks after every healthy one.
-  Each row carries a Wilson interval over the pooled evaluation games and a
+  Each row carries a Wilson interval over the pooled evaluation games (each
+  repeat is evaluated on its own block of held-out games, so the pool holds
+  distinct games, and the interval describes those game setups) and a
   best-of-N figure: the median minus ``sqrt(2 ln N)`` standard errors, the
   expected excess of the best of N settings that are in truth equal.
 - ``permutation_importance``: for each swept parameter, how much of the

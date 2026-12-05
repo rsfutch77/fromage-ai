@@ -116,8 +116,11 @@ def _run_single_config(args: tuple) -> dict:
         seed=seed,
     )
 
-    vs_greedy = evaluate(agent, final_eval_games, data, opponent="greedy")
-    vs_random = evaluate(agent, final_eval_games, data, opponent="random")
+    # Repeat r of every setting plays the same block of evaluation games, and
+    # different repeats play different blocks, so pooled repeats are distinct games.
+    first_game = repeat * final_eval_games
+    vs_greedy = evaluate(agent, final_eval_games, data, opponent="greedy", first_game=first_game)
+    vs_random = evaluate(agent, final_eval_games, data, opponent="random", first_game=first_game)
     health = value_health(agent, data)
     elapsed = time.perf_counter() - t0
 
@@ -229,8 +232,11 @@ def run_sweep(
             )
             run_id += 1
 
+    # Spawned workers import numpy after the thread limit is set; forked ones
+    # would keep the BLAS thread count the parent already initialised.
     _limit_blas_threads()
-    progress_queue: multiprocessing.Queue = multiprocessing.Queue()
+    context = multiprocessing.get_context("spawn")
+    progress_queue = context.Queue()
     progress_bar = Progress(
         SpinnerColumn(),
         TextColumn("[bold blue]{task.description}"),
@@ -250,7 +256,7 @@ def run_sweep(
             daemon=True,
         )
         reader.start()
-        with multiprocessing.Pool(
+        with context.Pool(
             processes=max_workers,
             initializer=_pool_init,
             initargs=(progress_queue,),

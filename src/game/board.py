@@ -100,10 +100,12 @@ def setup_game(data: GameDataLoader, seed: int | None = None) -> GameState:
             workers=workers,
         )
 
-        # Starting resources:
+        # Starting resources, relative to the resource the tile shows this
+        # player at the start (GameState.resource_facing, which includes the
+        # starting rotation):
         # "Left" = one step clockwise from the player's facing resource
         # "Opposite" = two steps from facing
-        facing_idx = (pid + resource_tile_orientation) % 4
+        facing_idx = (pid + resource_tile_orientation + start_rotation) % 4
         left_resource = RESOURCE_ORDER[(facing_idx + 1) % 4]
         opposite_resource = RESOURCE_ORDER[(facing_idx + 2) % 4]
         player.resources[left_resource] = 2

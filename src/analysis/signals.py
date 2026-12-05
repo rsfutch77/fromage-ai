@@ -10,7 +10,6 @@ See requirements sections 13.2 (signals) and 14.6.2 (value health).
 from __future__ import annotations
 
 import csv
-import glob as _glob_mod
 import json
 import logging
 from pathlib import Path
@@ -37,12 +36,40 @@ def checkpoint_weight_norm(path: Path) -> float | None:
     store ``W1`` to ``b3``; ``w`` is accepted for older files. Returns None
     when the file holds none of these.
     """
-    data = np.load(path, allow_pickle=True)
+    data = np.load(path, allow_pickle=False)
     keys = [k for k in ("weights", "bias", "w", *_NETWORK_KEYS) if k in data.files]
     if not keys:
         return None
     flat = np.concatenate([np.ravel(data[k]).astype(np.float64) for k in keys])
     return float(np.linalg.norm(flat))
+
+
+def checkpoint_norms(models_dir: Path, max_game: int | None = None) -> list[tuple[int, float]]:
+    """``(game, weight norm)`` for each ``checkpoint_<game>.npz`` in *models_dir*, by game.
+
+    A run overwrites the checkpoints up to its own length, so files from an
+    earlier, longer run in the same directory have higher game numbers.
+    *max_game*, the last game in the current run's training log, leaves
+    those out.
+    """
+    norms: list[tuple[int, float]] = []
+    for f in Path(models_dir).glob("checkpoint_*.npz"):
+        try:
+            game_num = int(f.stem.split("_", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        if max_game is not None and game_num > max_game:
+            continue
+        norm = checkpoint_weight_norm(f)
+        if norm is not None:
+            norms.append((game_num, norm))
+    return sorted(norms)
+
+
+def last_logged_game(log_path: Path) -> int | None:
+    """The ``game`` of the last entry in a training log, or None if it has none."""
+    entries = read_training_log(log_path) if Path(log_path).exists() else []
+    return int(entries[-1]["game"]) if entries else None
 
 
 def read_training_log(log_path: Path) -> list[dict]:
@@ -77,19 +104,8 @@ def write_hyperparameter_signals(
     epsilon_end = config.get("epsilon_end", 0.05)
     last = entries[-1]
 
-    # --- Compute checkpoint weight norms ---
-    ckpt_pattern = str(models_dir / "checkpoint_*.npz")
-    ckpt_files = sorted(_glob_mod.glob(ckpt_pattern))
-    ckpt_norms: list[tuple[int, float]] = []
-    for f in ckpt_files:
-        try:
-            game_num = int(Path(f).stem.split("_", 1)[1])
-        except (IndexError, ValueError):
-            continue
-        norm = checkpoint_weight_norm(Path(f))
-        if norm is not None:
-            ckpt_norms.append((game_num, norm))
-    ckpt_norms.sort(key=lambda x: x[0])
+    # --- Compute checkpoint weight norms (this run's checkpoints only) ---
+    ckpt_norms = checkpoint_norms(models_dir, max_game=int(last["game"]))
 
     # --- Signal computations ---
     signals: list[dict] = []
@@ -267,7 +283,8 @@ def write_hyperparameter_signals(
         })
 
     # 12. value_health (requirement 14.6.2)
-    signals.append(_value_health_signal(models_dir, ckpt_files))
+    latest = models_dir / f"checkpoint_{ckpt_norms[-1][0]}.npz" if ckpt_norms else None
+    signals.append(_value_health_signal(models_dir, latest))
 
     # --- Write CSV ---
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -289,10 +306,10 @@ _HEALTH_ADVICE: dict[str, str] = {
 }
 
 
-def _value_health_signal(models_dir: Path, ckpt_files: list[str]) -> dict:
-    """Health of the final model, or of the latest checkpoint if there is no final model."""
+def _value_health_signal(models_dir: Path, latest_checkpoint: Path | None) -> dict:
+    """Health of the final model, or of the run's latest checkpoint if there is no final model."""
     final = models_dir / "trained_agent.npz"
-    path = final if final.exists() else (Path(ckpt_files[-1]) if ckpt_files else None)
+    path = final if final.exists() else latest_checkpoint
     row = {"signal": "value_health", "unit": "", "threshold": "ok"}
     if path is None:
         return {**row, "value": "n/a", "status": "WARN", "recommendation": "No model found."}

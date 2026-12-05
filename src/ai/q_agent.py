@@ -269,13 +269,19 @@ class QAgent(Agent):
             params = {"weights": self._weights}
             grads = {"weights": x}
         steps = {k: self._alpha * delta * g for k, g in grads.items()}
-        bias_step = self._alpha * delta
+        # The network's output bias is b3, already in grads; the linear bias is separate.
+        bias_step = 0.0 if self._use_network else self._alpha * delta
         if self._max_step_norm is not None:
-            norm = math.sqrt(sum(float(np.sum(s * s)) for s in steps.values()) + bias_step ** 2)
+            # The cap bounds the whole change to the parameters, weight decay included.
+            changes = {k: s - self._weight_decay * params[k] for k, s in steps.items()}
+            norm = math.sqrt(sum(float(np.sum(c * c)) for c in changes.values()) + bias_step ** 2)
             if norm > self._max_step_norm:
                 scale = self._max_step_norm / norm
-                steps = {k: s * scale for k, s in steps.items()}
-                bias_step *= scale
+                for key, change in changes.items():
+                    params[key] += change * scale
+                if not self._use_network:
+                    self._bias += bias_step * scale
+                return delta
         for key, step in steps.items():
             params[key] *= (1.0 - self._weight_decay)
             params[key] += step
@@ -311,9 +317,9 @@ class QAgent(Agent):
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         arrays: dict[str, np.ndarray] = {
-            "config": np.array([json.dumps(self._config)], dtype=object),
+            "config": np.array([json.dumps(self._config)], dtype=np.str_),
             "epsilon": np.array([self._epsilon], dtype=np.float64),
-            "action_encoding": np.array([ACTION_ENCODING], dtype=object),
+            "action_encoding": np.array([ACTION_ENCODING], dtype=np.str_),
         }
         if self._use_network:
             arrays.update(self._params)
@@ -328,14 +334,28 @@ class QAgent(Agent):
 
         Raises LegacyModelError for models saved before the afterstate
         encoding: their weights index list positions and cannot be reused.
+        Files are read without pickle, so loading a model cannot run code.
+        A model saved with object arrays raises ValueError; if it is your
+        own, ``python tools/resave_models.py PATH`` rewrites it without them.
         """
         path = Path(path)
-        npz = np.load(path, allow_pickle=True)
-        if "action_encoding" not in npz.files or str(npz["action_encoding"][0]) != ACTION_ENCODING:
+        npz = np.load(path, allow_pickle=False)
+        if "action_encoding" not in npz.files:
             raise LegacyModelError(
                 f"{path} predates the afterstate move encoding (requirement 14.1) and must be retrained."
             )
-        config = json.loads(str(npz["config"][0]))
+        try:
+            encoding = str(npz["action_encoding"][0])
+            config = json.loads(str(npz["config"][0]))
+        except ValueError as exc:
+            raise ValueError(
+                f"{path} stores object arrays, which need pickle to load. If you trust the file, "
+                "rewrite it with: python tools/resave_models.py PATH"
+            ) from exc
+        if encoding != ACTION_ENCODING:
+            raise LegacyModelError(
+                f"{path} predates the afterstate move encoding (requirement 14.1) and must be retrained."
+            )
         agent = cls(data=data, config=config)
         agent._epsilon = float(npz["epsilon"][0])
         if agent._use_network:

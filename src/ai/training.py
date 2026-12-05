@@ -84,14 +84,16 @@ def train(
     eval_games: int = int(config.get("eval_games", EVAL_GAMES))
     checkpoint_interval: int = int(config.get("checkpoint_interval", CHECKPOINT_INTERVAL))
 
+    # Build the agent and check the value target first: a config they reject
+    # must not clear the previous run's log.
+    agent = QAgent(data=data, config=config, seed=seed)
+    target_mode = _value_target(config)
+    window = _Window()
+
     log_path = Path(config.get("training_log", "output/training_log.jsonl"))
     log_path.parent.mkdir(parents=True, exist_ok=True)
     model_save_dir.mkdir(parents=True, exist_ok=True)
     log_path.write_text("", encoding="utf-8")
-
-    agent = QAgent(data=data, config=config, seed=seed)
-    window = _Window()
-    target_mode = _value_target(config)
 
     progress_bar = Progress(
         TextColumn("[bold blue]{task.description}"),

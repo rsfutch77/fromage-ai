@@ -9,7 +9,6 @@ See requirements sections 8.3 (game charts) and 13.1 (learning charts).
 
 from __future__ import annotations
 
-import glob as _glob_mod
 import json
 import logging
 from collections import defaultdict
@@ -21,7 +20,7 @@ matplotlib.use("Agg")  # non-interactive backend; safe for tests / headless serv
 import matplotlib.pyplot as plt
 import numpy as np
 
-from src.analysis.signals import checkpoint_weight_norm, read_training_log
+from src.analysis.signals import checkpoint_norms, read_training_log
 
 if TYPE_CHECKING:
     from src.analysis.results_db import ResultsDB
@@ -633,36 +632,18 @@ def plot_mean_score_training(log_path: Path, out_path: Path) -> None:
 # Chart L4 — Q-weight magnitude over checkpoints
 # ---------------------------------------------------------------------------
 
-def plot_q_weight_norms(models_dir: Path, out_path: Path) -> None:
-    """Line chart of L2 norm of Q-weight vector per checkpoint."""
-    pattern = str(models_dir / "checkpoint_*.npz")
-    files = sorted(_glob_mod.glob(pattern))
-    if not files:
-        logger.warning("Chart L4 skipped: no checkpoint files found in %s", models_dir)
+def plot_q_weight_norms(models_dir: Path, out_path: Path, max_game: int | None = None) -> None:
+    """Line chart of L2 norm of Q-weight vector per checkpoint.
+
+    *max_game* (the last game in the run's training log) leaves out
+    checkpoints an earlier, longer run left in the same directory.
+    """
+    points = checkpoint_norms(models_dir, max_game=max_game)
+    if not points:
+        logger.warning("Chart L4 skipped: no checkpoint data in %s", models_dir)
         return
-
-    game_nums: list[int] = []
-    norms: list[float] = []
-    for f in files:
-        fname = Path(f).stem  # e.g. "checkpoint_1000"
-        try:
-            game_num = int(fname.split("_", 1)[1])
-        except (IndexError, ValueError):
-            continue
-        norm = checkpoint_weight_norm(Path(f))
-        if norm is None:
-            continue
-        game_nums.append(game_num)
-        norms.append(norm)
-
-    if not game_nums:
-        logger.warning("Chart L4 skipped: no valid checkpoint data")
-        return
-
-    # Sort by game number
-    order = np.argsort(game_nums)
-    game_nums = [game_nums[i] for i in order]
-    norms = [norms[i] for i in order]
+    game_nums = [g for g, _n in points]
+    norms = [n for _g, n in points]
 
     fig, ax = plt.subplots(figsize=(8, 4))
     ax.plot(game_nums, norms, "o-", markersize=4, color="#7E57C2")

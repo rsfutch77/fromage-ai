@@ -212,3 +212,17 @@ def test_checkpoint_weight_norm_reads_qagent_checkpoints(tmp_path: Path) -> None
         agent.save(path)
         norm = checkpoint_weight_norm(path)
         assert norm is not None and norm > 0.0
+
+
+def test_checkpoints_from_a_longer_earlier_run_are_ignored(tmp_path: Path) -> None:
+    """Only checkpoints up to the last logged game belong to the current run."""
+    from src.analysis.signals import checkpoint_norms, last_logged_game
+
+    for game, value in ((1000, 1.0), (2000, 2.0), (3000, 50.0)):
+        np.savez(tmp_path / f"checkpoint_{game}.npz", weights=np.full(4, value))
+    log = tmp_path / "training_log.jsonl"
+    log.write_text('{"game": 1000}\n{"game": 2000}\n', encoding="utf-8")
+    assert last_logged_game(log) == 2000
+    norms = checkpoint_norms(tmp_path, max_game=last_logged_game(log))
+    assert [g for g, _n in norms] == [1000, 2000]
+    assert [g for g, _n in checkpoint_norms(tmp_path)] == [1000, 2000, 3000]

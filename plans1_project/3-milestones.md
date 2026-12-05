@@ -712,11 +712,15 @@ Parts A to C (14.1 to 14.3) are one unit: the agent fix cannot be judged without
 - [x] 14.5.3 Permutation test for parameter importance
 - [x] 14.5.4 One BLAS thread per worker
 - [x] 14.5.5 Sweep ranks on the greedy evaluation
+- [x] 14.5.6 Spawned sweep workers
+- [x] 14.5.7 Disjoint evaluation games per repeat
 
 #### Part F: Network stability (14.6)
 - [x] 14.6.1 Bound the whole update step
 - [x] 14.6.2 Dead network detection
 - [x] 14.6.3 Checkpoint weight-norm key fix
+- [x] 14.6.5 Step cap includes weight decay
+- [x] 14.6.6 Checkpoint reports limited to the current run
 - [ ] 14.6.4 Weight drift late in training (alpha decay or checkpoint averaging)
 
 #### Part G: Strategy report validity (14.7)
@@ -726,12 +730,16 @@ Parts A to C (14.1 to 14.3) are one unit: the agent fix cannot be judged without
 - [x] 14.7.4 Random board orientation in `setup_game`
 - [ ] 14.7.5 Orders starting resource against the rulebook
 - [ ] 14.7.6 Turn-order advantage under trained play
+- [x] 14.7.7 Starting resources include the starting rotation
 
 #### Part H: Conventions (14.8)
 - [x] 14.8.1 `CLAUDE.md` additions
 - [x] 14.8.2 Tests write only to temporary directories
 - [x] 14.8.3 ASCII progress text
 - [x] 14.8.4 Seeded training runs and the Crucible launcher
+- [x] 14.8.5 Rejected config keeps the training log
+- [x] 14.8.6 Model evaluation written to `model_eval.json`
+- [x] 14.8.7 Model files without pickle
 
 #### Code Review Tasks
 - [x] Review if you made any files that are too long, try to keep them below around 500 lines

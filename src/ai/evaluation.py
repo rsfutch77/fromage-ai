@@ -74,8 +74,12 @@ def evaluate(
     n_games: int,
     data: GameDataLoader,
     opponent: str = "random",
+    first_game: int = 0,
 ) -> dict:
     """Play *agent* against three *opponent* agents over *n_games* games.
+
+    The games are evaluation games ``first_game`` to ``first_game + n_games - 1``
+    (seeds, seats and opponents all follow the game index).
 
     An agent with an ``_epsilon`` attribute plays greedily (epsilon 0) for
     the duration, and one with a ``_rng`` generator has it reseeded from each
@@ -101,7 +105,7 @@ def evaluate(
     total_opp_pp = 0.0
 
     with _evaluation_mode(agent):
-        for i in range(n_games):
+        for i in range(first_game, first_game + n_games):
             seed = eval_seed(i)
             seat = seat_for(i)
             _reseed(agent, seed)

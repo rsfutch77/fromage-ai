@@ -271,3 +271,52 @@ def test_final_value_by_mode(data, config):
 def test_unknown_reward_settings_raise(data, config, key, value):
     with pytest.raises(ValueError):
         QAgent(data=data, config=dict(config, **{key: value}))
+
+
+def test_max_step_norm_includes_weight_decay(data, state):
+    """With zero error, weight decay alone must still respect the step cap."""
+    capped = {"alpha": 0.1, "weight_decay": 1e-4, "max_step_norm": 0.001, "use_network_approx": False}
+    agent = QAgent(data=data, config=capped, seed=0)
+    agent._weights = np.full(agent._weights.shape, 20.0 / np.sqrt(agent._weights.size))
+    _legal, _afters, features, _partials = agent.preview_moves(state, 0)
+    before = agent._weights.copy()
+    agent.update_value(features[0], target=agent.value(features[0]))
+    assert np.linalg.norm(agent._weights - before) == pytest.approx(0.001, rel=1e-6)
+
+
+def test_saved_model_loads_without_pickle(data, config):
+    agent = QAgent(data=data, config=config, seed=0)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = Path(tmpdir) / "agent.npz"
+        agent.save(path)
+        with np.load(path, allow_pickle=False) as npz:
+            for key in npz.files:
+                npz[key]
+        QAgent.load(path, data)
+
+
+def test_object_array_model_needs_resave(data, config):
+    """A model with object arrays is refused, and tools/resave_models.py fixes it."""
+    import json
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    from resave_models import resave
+
+    agent = QAgent(data=data, config=config, seed=0)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = Path(tmpdir) / "old.npz"
+        np.savez(
+            path,
+            config=np.array([json.dumps(config)], dtype=object),
+            epsilon=np.array([0.05]),
+            action_encoding=np.array([q_agent_module.ACTION_ENCODING], dtype=object),
+            weights=agent._weights,
+            bias=np.array([0.0]),
+        )
+        with pytest.raises(ValueError, match="resave_models"):
+            QAgent.load(path, data)
+        assert resave(path) is True
+        assert resave(path) is False
+        loaded = QAgent.load(path, data)
+    np.testing.assert_array_equal(loaded._weights, agent._weights)

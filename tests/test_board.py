@@ -130,13 +130,15 @@ def test_setup_game_draws_board_orientation(loader):
 
 
 def test_setup_game_starting_resources_follow_orientation(loader):
-    """Two of the resource left of the facing one, one of the opposite one."""
-    for seed in range(12):
-        state = setup_game(loader, seed=seed)
+    """Two of the resource left of the one each player faces, one of the opposite one."""
+    states = [setup_game(loader, seed=seed) for seed in range(40)]
+    assert any(s.rotation_index != 0 for s in states)
+    for state in states:
         for pid, player in enumerate(state.players):
-            facing = (pid + state.resource_tile_orientation) % 4
+            facing = RESOURCE_ORDER.index(state.resource_facing(pid))
             assert player.resources[RESOURCE_ORDER[(facing + 1) % 4]] == 2
             assert player.resources[RESOURCE_ORDER[(facing + 2) % 4]] == 1
+            assert player.resources[state.resource_facing(pid)] == 0
 
 
 # ---------------------------------------------------------------------------
