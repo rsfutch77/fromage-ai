@@ -108,3 +108,39 @@ def test_mirror_match_shares_one_agent_and_restores_epsilon(data):
     assert result["policy"] == "RandomAgent"
     assert sum(result["seat_win_rate"]) == pytest.approx(1.0)
     assert agent._epsilon == pytest.approx(0.42)
+
+
+# ---------------------------------------------------------------------------
+# Tie-breaks reseeded per evaluation game (requirement 14.3.8)
+# ---------------------------------------------------------------------------
+
+def test_evaluate_does_not_depend_on_agent_history(data):
+    """The same agent scores the same on the same seeds whatever its generator did before."""
+    agent = RandomAgent(data, seed=0)
+    first = evaluate(agent, n_games=4, data=data)
+    for _ in range(1000):
+        agent._rng.random()
+    second = evaluate(agent, n_games=4, data=data)
+    assert first == second
+
+
+def test_evaluate_restores_agent_generator(data):
+    agent = RandomAgent(data, seed=0)
+    agent._rng.random()
+    before = agent._rng.getstate()
+    evaluate(agent, n_games=2, data=data)
+    assert agent._rng.getstate() == before
+
+
+def test_mirror_match_agent_reproducible_and_returns_results(data):
+    from src.ai.evaluation import mirror_match
+
+    agent = RandomAgent(data, seed=0)
+    first = mirror_match(agent, n_games=3, data=data)
+    agent._rng.random()
+    before = agent._rng.getstate()
+    second = mirror_match(agent, n_games=3, data=data)
+    assert agent._rng.getstate() == before
+    assert len(second["results"]) == 3
+    assert [r.scores for r in first["results"]] == [r.scores for r in second["results"]]
+    assert first["seat_win_rate"] == second["seat_win_rate"]

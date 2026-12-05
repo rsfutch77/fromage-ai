@@ -23,7 +23,7 @@ from rich.console import Console
 from rich.table import Table
 
 from src.ai.evaluation import (
-    EQUAL_SHARE, EVAL_SEED_BASE, OPPONENTS, evaluate, mirror_match, seat_win_rates, wilson_interval,
+    EQUAL_SHARE, OPPONENTS, evaluate, mirror_match, wilson_interval,
 )
 from src.ai.q_agent import QAgent
 from src.ai.training import train
@@ -107,11 +107,11 @@ def _self_play_charts(agent: QAgent, data: GameDataLoader, args: argparse.Namesp
     run and the charts read only that label.
     """
     from src.analysis.results_db import ResultsDB
-    from src.analysis.runner import run_batch
 
     label = f"{_SELF_PLAY_LABEL} {args.model.name if args.model else 'trained'} {time.strftime('%Y%m%d-%H%M%S')}"
-    agent._epsilon = 0.0
-    results = run_batch(args.eval_games, [agent] * 4, data, base_seed=EVAL_SEED_BASE)
+    n = args.eval_games
+    self_play = mirror_match(agent, n, data)
+    results = self_play["results"]
 
     db = ResultsDB(Path(args.db))
     for r in results:
@@ -119,8 +119,7 @@ def _self_play_charts(agent: QAgent, data: GameDataLoader, args: argparse.Namesp
     console.print(f"Stored {len(results)} self-play games in [cyan]{args.db}[/cyan] as '{label}'")
 
     console.print("Measuring seat advantage for random and greedy play...")
-    n = args.eval_games
-    context = [_seat_line("Trained agent x4", seat_win_rates(results), n)]
+    context = [_seat_line("Trained agent x4", self_play["seat_win_rate"], n)]
     for policy in ("random", "greedy"):
         mirror = mirror_match(policy, n, data)
         context.append(_seat_line(f"{policy.capitalize()} x4", mirror["seat_win_rate"], n))

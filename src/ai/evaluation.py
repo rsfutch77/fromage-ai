@@ -6,6 +6,10 @@
   numbers.
 - The evaluated agent rotates through the four seats, game ``i`` in seat
   ``i % 4``, so a seat advantage cannot pass for skill.
+- The evaluated agent's tie-break generator (``_rng``) is reseeded from the
+  game seed at the start of each game and restored afterwards, so a model
+  scores the same on the same seeds whatever it played before, and
+  evaluation leaves training untouched.
 - A shared win counts as ``1 / number of winners``.
 - Every win rate carries a Wilson 95% interval. An equal player wins 0.25.
 
@@ -74,7 +78,8 @@ def evaluate(
     """Play *agent* against three *opponent* agents over *n_games* games.
 
     An agent with an ``_epsilon`` attribute plays greedily (epsilon 0) for
-    the duration and has it restored afterwards.
+    the duration, and one with a ``_rng`` generator has it reseeded from each
+    game's seed; both are restored afterwards.
 
     Returns::
 
@@ -95,10 +100,11 @@ def evaluate(
     total_pp = 0.0
     total_opp_pp = 0.0
 
-    with _without_exploration(agent):
+    with _evaluation_mode(agent):
         for i in range(n_games):
             seed = eval_seed(i)
             seat = seat_for(i)
+            _reseed(agent, seed)
             agents: list[Agent] = [
                 make_opponent(opponent, data, seed * 10 + j) for j in range(3)
             ]
@@ -134,19 +140,22 @@ def mirror_match(policy: str | Agent, n_games: int, data: GameDataLoader) -> dic
     """Play one policy in all four seats, seats fixed, and report each seat's win rate.
 
     *policy* is ``"random"``, ``"greedy"`` or an agent object, which then
-    plays every seat at epsilon 0. A seat with no advantage wins 0.25.
+    plays every seat at epsilon 0 with its tie-breaks reseeded per game, as
+    in ``evaluate``. A seat with no advantage wins 0.25.
 
     Returns ``{"policy", "n_games", "seat_win_rate", "seat_low", "seat_high",
-    "seat_mean_score"}``, each list indexed by seat.
+    "seat_mean_score", "results"}``, each list but ``results`` (the games'
+    results) indexed by seat.
     """
     results = []
     shared = None if isinstance(policy, str) else policy
-    with _without_exploration(shared):
+    with _evaluation_mode(shared):
         for i in range(n_games):
             seed = eval_seed(i)
             if shared is None:
                 agents = [make_opponent(policy, data, seed * 10 + j) for j in range(4)]
             else:
+                _reseed(shared, seed)
                 agents = [shared] * 4
             results.append(run_game(agents, data, seed=seed))
 
@@ -164,6 +173,7 @@ def mirror_match(policy: str | Agent, n_games: int, data: GameDataLoader) -> dic
         "seat_low": [lo for lo, _hi in intervals],
         "seat_high": [hi for _lo, hi in intervals],
         "seat_mean_score": [s / n for s in scores],
+        "results": results,
     }
 
 
@@ -176,15 +186,29 @@ def seat_win_rates(results: list) -> list[float]:
     return [w / max(len(results), 1) for w in wins]
 
 
+def _reseed(agent: Agent, seed: int) -> None:
+    """Reseed an agent's tie-break generator, if it has one, from a game seed."""
+    rng = getattr(agent, "_rng", None)
+    if rng is not None:
+        rng.seed(seed)
+
+
 @contextmanager
-def _without_exploration(agent: Agent | None) -> Iterator[None]:
-    """Set an agent's ``_epsilon`` to 0 for the block and restore it after."""
-    if agent is None or not hasattr(agent, "_epsilon"):
+def _evaluation_mode(agent: Agent | None) -> Iterator[None]:
+    """Set an agent's ``_epsilon`` to 0 for the block; restore it and its ``_rng`` state after."""
+    if agent is None:
         yield
         return
-    saved = agent._epsilon
-    agent._epsilon = 0.0
+    rng = getattr(agent, "_rng", None)
+    saved_rng = rng.getstate() if rng is not None else None
+    has_epsilon = hasattr(agent, "_epsilon")
+    saved_epsilon = agent._epsilon if has_epsilon else None
+    if has_epsilon:
+        agent._epsilon = 0.0
     try:
         yield
     finally:
-        agent._epsilon = saved
+        if has_epsilon:
+            agent._epsilon = saved_epsilon
+        if rng is not None:
+            rng.setstate(saved_rng)

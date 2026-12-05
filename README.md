@@ -12,24 +12,24 @@ The trained agent beats both reference opponents over 500 held-out games per opp
 
 | Opponents (x3) | Win rate | Wilson 95% | Points over opponents |
 |---|---|---|---|
-| Random | 0.996 | 0.986 to 0.999 | +43.3 |
-| Greedy (best immediate points each turn) | 0.804 | 0.767 to 0.836 | +18.4 |
+| Random | 0.994 | 0.983 to 0.998 | +43.0 |
+| Greedy (best immediate points each turn) | 0.808 | 0.771 to 0.840 | +18.6 |
 
-An equal player wins 0.25. Greedy alone wins 0.875 against three random players, so it is the bar that matters. The model was trained for 6000 self-play games with `output/m12_check/config_mc_a0.0003.json` and seed 8 (`output/random_setup/seeds_g6k/s8/_out/models/trained_agent.npz`). It is the median of 16 seeds, whose win rates against greedy run from 0.772 to 0.846, so the headline is not the best of several runs. Training for 12000 games gives the same result (median 0.823, mean 0.809 against 0.806), and the win rate stops rising at about 2500 games (`plans1_project/5-research-goals.md`). The agent's own tie-breaks between equal moves are not reseeded for evaluation, so evaluating this model a second time gave 0.824 (0.788 to 0.855).
+An equal player wins 0.25. Greedy alone wins 0.875 against three random players, so it is the bar that matters. The model was trained for 6000 self-play games with `output/m12_check/config_mc_a0.0003.json` and seed 0 (`output/random_setup/seeds_g6k/s0/_out/models/trained_agent.npz`). It is the median of 16 seeds, whose win rates against greedy run from 0.773 to 0.837, so the headline is not the best of several runs. Training for 12000 games gives the same result (median 0.821, mean 0.808 against 0.807), and the win rate stops rising at about 2500 games (`plans1_project/5-research-goals.md`). Evaluation reseeds the agent's tie-breaks from each game's seed, so the same model on the same seeds always scores the same.
 
 ### What the trained agent's games say
 
 From 500 games with the trained agent in all four seats (`output/strategy_summary.md`):
 
-- **Bistro is the biggest scoring venue**, at 12.3 points per player per game.
-- **Fruit separates winners from losers more than any other category**: winners score 6.3 more fruit points than losers.
-- **Winners keep fruit spending balanced** between fruited and jam cheese (imbalance 0.19, against 0.25 for losers).
-- **Gold cheese count does not decide games**: winners place 5.3 Gold tokens and losers 5.2.
-- **Orders and the unused-resource penalty are small**, 4.5% of a player's score each.
+- **Bistro is the biggest scoring venue**, at 12.0 points per player per game.
+- **Fruit separates winners from losers more than any other category**: winners score 5.0 more fruit points than losers.
+- **Winners keep fruit spending balanced** between fruited and jam cheese (imbalance 0.18, against 0.22 for losers).
+- **Gold cheese count does not decide games**: winners place 5.1 Gold tokens and losers 5.0.
+- **Orders and the unused-resource penalty are small**, 4.1% and 4.8% of a player's score.
 
 These are correlations among players running the same policy: they show which positions lead to wins, not which choices cause them.
 
-**Seats.** `setup_game` draws the board orientation per game, so each seat starts facing a random venue with random starting resources. With random or greedy play in every seat, each seat wins between 0.21 and 0.29 over 500 games, close to the 0.25 equal share. With the trained agent in every seat, win rate falls with turn order: seat 0 wins 0.329 (0.29 to 0.37) and seat 3 0.180 (0.15 to 0.22). Whether moving first matters more between stronger players is open (requirement 14.7.6). The starting resource still matters: a player who starts with 2 Orders wins less often than one who starts with 2 Fruit (requirement 14.7.5). The evaluation above rotates the agent through every seat.
+**Seats.** `setup_game` draws the board orientation per game, so each seat starts facing a random venue with random starting resources. With the same policy in every seat, each seat wins between 0.21 and 0.29 over 500 games under random, greedy and trained play alike, close to the 0.25 equal share. The starting resource still matters: a player who starts with 2 Orders wins less often than one who starts with 2 Fruit (requirement 14.7.5). The evaluation above rotates the agent through every seat.
 
 <p align="center">
   <img src="output/plots/chart_02_points_per_venue.png" alt="Points per venue" width="420"/>

@@ -1,0 +1,41 @@
+{
+  "model": "output\\random_setup\\seeds_g6k\\s14\\_out\\models\\trained_agent.npz",
+  "config": "C:\\Users\\rfutch\\AppData\\Local\\crucible\\work\\fromage-g6k-s14\\_out\\config.json",
+  "games": 6000,
+  "seed": 14,
+  "eval_games": 500,
+  "results": [
+    {
+      "opponent": "random",
+      "n_games": 500,
+      "win_rate": 0.998,
+      "win_rate_low": 0.9887592931720683,
+      "win_rate_high": 0.9996468636093407,
+      "mean_pp": 75.16,
+      "mean_pp_delta": 40.84066666666665,
+      "mean_pp_delta_vs_random": 40.84066666666665,
+      "wins_by_seat": [
+        125.0,
+        125.0,
+        124.0,
+        125.0
+      ]
+    },
+    {
+      "opponent": "greedy",
+      "n_games": 500,
+      "win_rate": 0.796,
+      "win_rate_low": 0.7584846630454526,
+      "win_rate_high": 0.8290017273306459,
+      "mean_pp": 68.63,
+      "mean_pp_delta": 17.105333333333313,
+      "mean_pp_delta_vs_random": 17.105333333333313,
+      "wins_by_seat": [
+        104.0,
+        99.0,
+        100.0,
+        95.0
+      ]
+    }
+  ]
+}

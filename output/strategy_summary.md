@@ -1,9 +1,9 @@
 # Strategy Summary
 
-_Generated from 500 games: the trained agent in all four seats, held-out seeds ('QAgent x4 self-play trained_agent.npz 20261205-022841'). One finding per chart. High confidence means a clear numeric signal, low means noisy or sparse data._
+_Generated from 500 games: the trained agent in all four seats, held-out seeds ('QAgent x4 self-play trained_agent.npz 20261205-031843'). One finding per chart. High confidence means a clear numeric signal, low means noisy or sparse data._
 
 ## Context
-- Seat advantage, Trained agent x4: seat 0 0.329 (0.29 to 0.37), seat 1 0.279 (0.24 to 0.32), seat 2 0.212 (0.18 to 0.25), seat 3 0.180 (0.15 to 0.22)
+- Seat advantage, Trained agent x4: seat 0 0.210 (0.18 to 0.25), seat 1 0.261 (0.22 to 0.30), seat 2 0.293 (0.25 to 0.33), seat 3 0.236 (0.20 to 0.28)
 - Seat advantage, Random x4: seat 0 0.240 (0.20 to 0.28), seat 1 0.217 (0.18 to 0.26), seat 2 0.259 (0.22 to 0.30), seat 3 0.284 (0.25 to 0.33)
 - Seat advantage, Greedy x4: seat 0 0.245 (0.21 to 0.28), seat 1 0.206 (0.17 to 0.24), seat 2 0.289 (0.25 to 0.33), seat 3 0.260 (0.22 to 0.30)
 - An equal seat wins 0.25; intervals are Wilson 95% over 500 games.
@@ -12,7 +12,7 @@ _Generated from 500 games: the trained agent in all four seats, held-out seeds (
 ## Finding: Most commonly unlocked structure per board
 source_chart: Chart 1 — Structure build frequency by player board
 confidence: high
-key_metric: Board 1: slot 2 (70%); Board 2: slot 1 (98%); Board 3: slot 2 (98%); Board 4: slot 2 (73%)
+key_metric: Board 1: slot 1 (71%); Board 2: slot 1 (98%); Board 3: slot 1 (95%); Board 4: slot 2 (75%)
 winner_vs_loser_delta: n/a
 finding: Each board has one structure slot that is unlocked in more games than any other.
 implication: Prioritise the dominant slot on your board — it is the one the game economy most rewards.
@@ -21,7 +21,7 @@ implication: Prioritise the dominant slot on your board — it is the one the ga
 ## Finding: Dominant scoring venue
 source_chart: Chart 2 — Average points per venue
 confidence: high
-key_metric: bistro: 12.3 mean pts
+key_metric: bistro: 12.0 mean pts
 winner_vs_loser_delta: n/a
 finding: The bistro venue contributes the most average points per player per game.
 implication: Focus cheese placements in bistro before branching out to secondary venues.
@@ -30,7 +30,7 @@ implication: Focus cheese placements in bistro before branching out to secondary
 ## Finding: Board balance check
 source_chart: Chart 3 — Win rate per player board
 confidence: low
-key_metric: Board 4: 0.30 win rate (Δ+0.05 from 0.25)
+key_metric: Board 1: 0.29 win rate (Δ+0.04 from 0.25)
 winner_vs_loser_delta: n/a
 finding: All boards are within 0.05 of the 0.25 random baseline.
 implication: Board balance looks fair at this sample size.
@@ -39,7 +39,7 @@ implication: Board balance looks fair at this sample size.
 ## Finding: Fruit usage skew
 source_chart: Chart 4 — Fruit vs jam usage
 confidence: medium
-key_metric: fruited 2.78 / jam 2.85 (ratio 1.02×)
+key_metric: fruited 2.82 / jam 2.95 (ratio 1.05×)
 winner_vs_loser_delta: n/a
 finding: Players spend 1.0× more fruit on jam cheese than on the other type.
 implication: If the ratio exceeds 2×, consider whether fruit requirements in the CSV data are balanced.
@@ -48,26 +48,26 @@ implication: If the ratio exceeds 2×, consider whether fruit requirements in th
 ## Finding: Orders as share of score
 source_chart: Chart 5 — Orders as share of total score
 confidence: high
-key_metric: Mean 4.5% of total score
+key_metric: Mean 4.1% of total score
 winner_vs_loser_delta: n/a
-finding: Orders account for 4.5% of total prestige on average.
+finding: Orders account for 4.1% of total prestige on average.
 implication: De-prioritise orders if share is below 5%; prioritise if above 15%.
 
 
 ## Finding: Unused resource penalty magnitude
 source_chart: Chart 6 — Unused resources as share of total score
 confidence: medium
-key_metric: Mean 4.5% of total score
+key_metric: Mean 4.8% of total score
 winner_vs_loser_delta: n/a
-finding: The unused-resource deduction costs players 4.5% of their total score on average.
+finding: The unused-resource deduction costs players 4.8% of their total score on average.
 implication: If above 10%, the AI should be trained to convert resources more aggressively before game end.
 
 
 ## Finding: Biggest winner/loser scoring divergence
 source_chart: Chart 7 — Winner vs loser score breakdown (radar)
 confidence: high
-key_metric: fruit: Δ+6.3 pts (winners vs losers)
-winner_vs_loser_delta: +6.3 pts
+key_metric: fruit: Δ+5.0 pts (winners vs losers)
+winner_vs_loser_delta: +5.0 pts
 finding: The fruit category shows the largest gap between winners and losers.
 implication: Focus training incentives and strategy on fruit to close or widen the gap.
 
@@ -75,17 +75,17 @@ implication: Focus training incentives and strategy on fruit to close or widen t
 ## Finding: Board×venue synergy extremes
 source_chart: Chart 8 — Board × venue synergy heatmap
 confidence: medium
-key_metric: Best: Board 2×fromagerie (12.7); Worst: Board 3×festival (10.6)
+key_metric: Best: Board 2×fromagerie (12.5); Worst: Board 3×festival (9.6)
 winner_vs_loser_delta: n/a
-finding: Board 2 earns the most at fromagerie (12.7 pts mean); Board 3 earns the least at festival (10.6 pts mean).
+finding: Board 2 earns the most at fromagerie (12.5 pts mean); Board 3 earns the least at festival (9.6 pts mean).
 implication: Route Board 2 players to fromagerie; avoid festival for Board 3 unless board structures force it.
 
 
 ## Finding: Gold cheese age and winning
 source_chart: Chart 9 — Cheese age distribution: winners vs losers
 confidence: high
-key_metric: Winners avg 5.3 Gold; Losers avg 5.2 Gold
-winner_vs_loser_delta: Δ+0.12 Gold tokens
+key_metric: Winners avg 5.1 Gold; Losers avg 5.0 Gold
+winner_vs_loser_delta: Δ+0.08 Gold tokens
 finding: Winners place 0.1 more Gold tokens on average.
 implication: Gold cheese costs 3 rotations; adjust strategy if the delta is small or negative.
 
@@ -102,7 +102,7 @@ implication: Prioritise the slots with the largest winner/loser delta on your bo
 ## Finding: Headquarters score and winning
 source_chart: Chart 11 — Headquarters score by board (winners vs losers)
 confidence: medium
-key_metric: Winners HQ mean 0.0; Losers HQ mean 0.0
+key_metric: Winners HQ mean 0.1; Losers HQ mean 0.1
 winner_vs_loser_delta: Δ+0.0 pts
 finding: Winners score 0.0 more HQ points on average.
 implication: If the HQ delta exceeds 5 pts, the HQ condition is a meaningful tiebreaker worth pursuing.
@@ -111,16 +111,16 @@ implication: If the HQ delta exceeds 5 pts, the HQ condition is a meaningful tie
 ## Finding: Optimal milking parlour usage count
 source_chart: Chart 12 — Milking parlour usage count vs win rate
 confidence: medium
-key_metric: Peak win rate at 3 parlours used (0.60)
+key_metric: Peak win rate at 2 parlours used (0.36)
 winner_vs_loser_delta: n/a
-finding: Players using 3 milking parlour(s) win most often.
-implication: Target 3 parlour use per game; more or fewer may not pay off.
+finding: Players using 2 milking parlour(s) win most often.
+implication: Target 2 parlour use per game; more or fewer may not pay off.
 
 
 ## Finding: Best Villes region to contest
 source_chart: Chart 13 — Villes region control rate and win correlation
 confidence: medium
-key_metric: Region green: 0.52 win rate for controllers
+key_metric: Region green: 0.48 win rate for controllers
 winner_vs_loser_delta: n/a
 finding: Controlling region green correlates with the highest win rate.
 implication: Prioritise placing cheese in region green when competing for Villes control.
@@ -129,8 +129,8 @@ implication: Prioritise placing cheese in region green when competing for Villes
 ## Finding: Fruit balance and winning
 source_chart: Chart 14 — Fruit balance scatter (fruited vs jam, by outcome)
 confidence: medium
-key_metric: Winner imbalance 0.19; Loser imbalance 0.25
-winner_vs_loser_delta: Δ-0.06 imbalance ratio
+key_metric: Winner imbalance 0.18; Loser imbalance 0.22
+winner_vs_loser_delta: Δ-0.04 imbalance ratio
 finding: Winners have lower fruit-spend imbalance than losers.
 implication: Balance fruited and jam spending (target imbalance ratio < 0.3) to maximise score_fruit.
 
