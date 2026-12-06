@@ -211,19 +211,22 @@ def plot_winner_vs_loser_radar(db: "ResultsDB", out_dir: Path) -> None:
     angles = np.linspace(0, 2 * np.pi, n, endpoint=False).tolist()
     angles += angles[:1]
 
-    w_means = [np.mean([r[c] for r in winners]) for c in cats]
-    l_means = [np.mean([r[c] for r in losers]) for c in cats]
-    maxvals = [max(wm, lm) or 1 for wm, lm in zip(w_means, l_means)]
-    w_norm = [v / m for v, m in zip(w_means, maxvals)] + [w_means[0] / maxvals[0]]
-    l_norm = [v / m for v, m in zip(l_means, maxvals)] + [l_means[0] / maxvals[0]]
+    # Every axis shares one scale in points, so a category worth little to
+    # anyone (headquarters, which only board 2 scores) stays near the centre.
+    w_means = [float(np.mean([r[c] for r in winners])) for c in cats]
+    l_means = [float(np.mean([r[c] for r in losers])) for c in cats]
+    w_closed = w_means + w_means[:1]
+    l_closed = l_means + l_means[:1]
 
     fig, ax = plt.subplots(figsize=(7, 7), subplot_kw={"polar": True})
-    ax.plot(angles, w_norm, "o-", color="#4CAF50", label="Winners")
-    ax.fill(angles, w_norm, alpha=0.25, color="#4CAF50")
-    ax.plot(angles, l_norm, "o-", color="#F44336", label="Losers")
-    ax.fill(angles, l_norm, alpha=0.25, color="#F44336")
+    ax.plot(angles, w_closed, "o-", color="#4CAF50", label="Winners")
+    ax.fill(angles, w_closed, alpha=0.25, color="#4CAF50")
+    ax.plot(angles, l_closed, "o-", color="#F44336", label="Losers")
+    ax.fill(angles, l_closed, alpha=0.25, color="#F44336")
+    ax.set_ylim(0, max(w_means + l_means) * 1.05 or 1)
     ax.set_thetagrids(np.degrees(angles[:-1]), cats)
-    ax.set_title("Winner vs loser score breakdown", pad=20)
+    ax.set_rlabel_position(90)
+    ax.set_title("Winner vs loser score breakdown (mean points per player per game)", pad=20)
     ax.legend(loc="upper right", bbox_to_anchor=(1.3, 1.1))
     _save(fig, out_dir, "chart_07_winner_vs_loser_radar.png")
 

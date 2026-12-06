@@ -1,0 +1,3 @@
+2026-12-05 20:35:00,720 Replaying 1000 training games, seed 11, snapshot every 50
+2026-12-05 20:51:07,270 Evaluating 21 snapshots over 200 games per opponent
+2026-12-05 20:54:40,655 Wrote output\random_setup\early_curve_hide\s11\early_curve.jsonl
