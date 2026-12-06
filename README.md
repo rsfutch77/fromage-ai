@@ -10,11 +10,11 @@ Players compete across four venues (Fromagerie, Bistro, Villes, Festival) by pla
 
 From 500 games with the trained agent in all four seats (`output/strategy_summary.md`):
 
-- **Bistro is the biggest scoring venue**, at 12.0 points per player per game.
-- **Fruit separates winners from losers more than any other category**: winners score 5.0 more fruit points than losers.
-- **Winners keep fruit spending balanced** between fruited and jam cheese (imbalance 0.18, against 0.22 for losers).
-- **Gold cheese count does not decide games**: winners place 5.1 Gold tokens and losers 5.0.
-- **Orders and the unused-resource penalty are small**, 4.1% and 4.8% of a player's score.
+- **The four venues score about the same**, 11.0 to 11.8 points per player per game, with Bistro highest.
+- **Villes separates winners from losers more than any other category**: winners score 5.9 more Villes points than losers, and 3.7 more fruit points.
+- **Winners keep fruit spending balanced** between fruited and jam cheese (imbalance 0.18, against 0.24 for losers).
+- **Winners place a little more Gold cheese**: 5.7 Gold tokens against 5.1 for losers.
+- **Orders and the unused-resource penalty are small**, 7.6% and 3.5% of a player's score.
 
 <p align="center">
   <img src="output/plots/chart_02_points_per_venue.png" alt="Points per venue" width="420"/>

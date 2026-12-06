@@ -1,0 +1,17 @@
+Loading model from 
+output\random_setup\seeds_fix\s5\_out\models\trained_agent.npz
+
+Model loaded. Running final evaluation (500 games)…
+Stored 500 self-play games in 
+output/random_setup/promoted_fix_s5/self_play/results.db as 'QAgent x4 
+self-play trained_agent.npz 20261205-183634'
+Measuring seat advantage for random and greedy play...
+Generating charts to output\random_setup\promoted_fix_s5\self_play...
+  Final Evaluation (500 games per opponent, held-out seeds, seats  
+                rotated; an equal player wins 0.25)                
+┌────────────────┬──────────┬────────────────┬─────────┬──────────┐
+│ Opponents (x3) │ Win Rate │     Wilson 95% │ Mean PP │ PP Delta │
+├────────────────┼──────────┼────────────────┼─────────┼──────────┤
+│ random         │    0.994 │ 0.983 to 0.998 │    77.0 │    +41.8 │
+│ greedy         │    0.815 │ 0.779 to 0.847 │    69.7 │    +17.8 │
+└────────────────┴──────────┴────────────────┴─────────┴──────────┘

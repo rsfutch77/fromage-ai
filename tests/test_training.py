@@ -138,10 +138,10 @@ def test_td0_targets_bootstrap(data: GameDataLoader, mini_config: Path) -> None:
 
 
 def test_unknown_value_target_raises() -> None:
-    from src.ai.training import _value_target
+    from src.ai.training import value_target
 
     with pytest.raises(ValueError):
-        _value_target({"value_target": "sarsa"})
+        value_target({"value_target": "sarsa"})
 
 
 def test_training_log_has_both_opponents(data: GameDataLoader, tmp_path: Path) -> None:

@@ -1,6 +1,6 @@
 """Self-play training loop for the afterstate Q-learning agent.
 
-Functions: train(), train_for_sweep(); evaluate() is re-exported from
+Functions: train(), train_for_sweep(), train_game(); evaluate() is re-exported from
 ``src.ai.evaluation``.
 
 Value target
@@ -54,7 +54,7 @@ if TYPE_CHECKING:
 
     from src.game.data_loader import GameDataLoader
 
-__all__ = ["evaluate", "train", "train_for_sweep"]
+__all__ = ["evaluate", "train", "train_for_sweep", "train_game", "value_target"]
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ def train(
     # Build the agent and check the value target first: a config they reject
     # must not clear the previous run's log.
     agent = QAgent(data=data, config=config, seed=seed)
-    target_mode = _value_target(config)
+    target_mode = value_target(config)
     window = _Window()
 
     log_path = Path(config.get("training_log", "output/training_log.jsonl"))
@@ -106,9 +106,7 @@ def train(
         task = progress_bar.add_task("training", total=n_games)
 
         for game_num in range(1, n_games + 1):
-            agent._epsilon = _epsilon_for(game_num, config)
-            history, scores = _run_training_game(agent, data, seed=game_num)
-            window.add(scores, *_apply_updates(agent, history, scores, target_mode))
+            train_game(agent, data, game_num, config, target_mode, window)
 
             if game_num % eval_interval == 0:
                 entry = _log_entry(agent, game_num, window, eval_games, data)
@@ -153,12 +151,10 @@ def train_for_sweep(
     window = _Window()
     eval_log: list[dict] = []
 
-    target_mode = _value_target(config)
+    target_mode = value_target(config)
 
     for game_num in range(1, n_games + 1):
-        agent._epsilon = _epsilon_for(game_num, config)
-        history, scores = _run_training_game(agent, data, seed=game_num)
-        window.add(scores, *_apply_updates(agent, history, scores, target_mode))
+        train_game(agent, data, game_num, config, target_mode, window)
 
         if progress_queue is not None and game_num % report_every == 0:
             progress_queue.put(("progress", run_id, game_num, n_games))
@@ -170,6 +166,27 @@ def train_for_sweep(
         progress_queue.put(("done", run_id, n_games, n_games))
 
     return agent, eval_log
+
+
+def train_game(
+    agent: QAgent,
+    data: "GameDataLoader",
+    game_num: int,
+    config: dict,
+    target_mode: str,
+    window: "_Window | None" = None,
+) -> None:
+    """Play training game *game_num* (seed *game_num*) and apply its updates.
+
+    Epsilon follows the config's schedule for that game. Every training loop
+    plays its games through this function, so a replay with the same config
+    and agent seed produces the same agents.
+    """
+    agent._epsilon = _epsilon_for(game_num, config)
+    history, scores = _run_training_game(agent, data, seed=game_num)
+    stats = _apply_updates(agent, history, scores, target_mode)
+    if window is not None:
+        window.add(scores, *stats)
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +226,7 @@ def _run_training_game(
     return history, score_game(state, data)
 
 
-def _value_target(config: dict) -> str:
+def value_target(config: dict) -> str:
     """The configured ``value_target``, checked against ``VALUE_TARGETS``."""
     mode = str(config.get("value_target", "monte_carlo"))
     if mode not in VALUE_TARGETS:
