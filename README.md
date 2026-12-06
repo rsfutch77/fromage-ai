@@ -16,11 +16,11 @@ From 500 games with the trained agent in all four seats (`output/strategy_summar
 - **Orders and the unused-resource penalty are small**, 4.8% and 4.5% of a player's score.
 
 <p align="center">
-  <img src="output/plots/chart_02_points_per_venue.png" alt="Points per venue" width="420"/>
-  &nbsp;&nbsp;
   <img src="output/plots/chart_07_winner_vs_loser_radar.png" alt="Winner vs loser radar" width="420"/>
   &nbsp;&nbsp;
   <img src="output/plots/chart_L2_win_rate_vs_training.png" alt="Win rate during training" width="420"/>
+  &nbsp;&nbsp;
+  <img src="output/plots/chart_13_villes_region_control.png" alt="Villes region control" width="420"/>
 </p>
 
 ### How it works
