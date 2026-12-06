@@ -687,6 +687,7 @@ Parts A to C (14.1 to 14.3) are one unit: the agent fix cannot be judged without
 - [x] 14.1.6 Tests
 - [x] 14.1.7 Random tie-breaking among best moves
 - [x] 14.1.8 `value_target` config, Monte Carlo default; `value_abs` logged with a divergence warning
+- [x] 14.1.9 Move previews without deck-order foreknowledge
 
 #### Part B: Greedy reference agent (14.2)
 - [x] 14.2.1 `GreedyAgent`

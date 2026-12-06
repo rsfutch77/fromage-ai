@@ -72,14 +72,17 @@ def test_epsilon_one_random(data, config, state):
 
 
 def test_decide_returns_afterstate_of_action(agent, state, data):
-    """decide() returns the state the chosen action leads to, not a different one."""
+    """decide() returns the real state the chosen action leads to, and the decision records its preview."""
     from src.ai.state_encoder import encode_state
     from src.game.engine import apply_turn
 
-    action, after, decision = agent.decide(state, 0)
-    expected = encode_state(apply_turn(state, 0, action, data), 0, data)
-    np.testing.assert_allclose(decision.chosen_features, expected)
-    np.testing.assert_allclose(encode_state(after, 0, data), expected)
+    action, after, decision = QAgent(data=data, config=agent._config, seed=5).decide(state, 0)
+    real = apply_turn(state, 0, action, data)
+    np.testing.assert_allclose(encode_state(after, 0, data), encode_state(real, 0, data))
+    assert after.order_card_deck == real.order_card_deck
+    legal, _afters, features, _partials = QAgent(data=data, config=agent._config, seed=5).preview_moves(state, 0)
+    assert legal[decision.chosen] == action
+    np.testing.assert_allclose(decision.chosen_features, features[decision.chosen])
 
 
 def test_choice_does_not_depend_on_list_order(data, config, state, monkeypatch):
@@ -91,6 +94,8 @@ def test_choice_does_not_depend_on_list_order(data, config, state, monkeypatch):
     agent = QAgent(data=data, config=config, seed=0)
     _random_weights(agent, seed=11)
     _a1, _s1, first = agent.decide(state, 0)
+    agent = QAgent(data=data, config=config, seed=0)
+    _random_weights(agent, seed=11)
 
     original = q_agent_module.all_legal_turn_actions
     monkeypatch.setattr(

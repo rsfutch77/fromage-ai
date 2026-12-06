@@ -14,6 +14,11 @@ is not an input, so moves are told apart by what they do.
 ``partial_score(s)`` is the same for every move from ``s`` and is dropped when
 choosing.
 
+Moves are simulated on ``preview_state(s)``, a copy whose order card deck is
+reordered by the agent's generator, so a move that draws order cards is
+valued on cards the player could expect, not on the ones the deck will
+deal (14.1.9). The chosen move is then applied to the real state.
+
 With ``reward_mode: "margin"`` every score above is replaced by the player's
 margin over the opponents: own points minus the mean of the opponents'
 (``margin_reference: "mean"``) or minus the best opponent's (``"best"``).
@@ -33,6 +38,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from src.ai.agent import Agent
+from src.ai.hidden_info import preview_state
 from src.ai.state_encoder import STATE_VECTOR_SIZE, _BASE_SIZE, encode_state
 from src.game.actions import TurnAction, all_legal_turn_actions
 from src.game.engine import apply_turn
@@ -155,8 +161,9 @@ class QAgent(Agent):
     ) -> tuple[TurnAction, GameState, Decision]:
         """Choose a move and return ``(action, afterstate, decision)``.
 
-        The afterstate is the state after the move, so the caller does not
-        need to apply it again. The decision carries what the TD update needs.
+        The afterstate is the real state after the move, so the caller does
+        not need to apply it again. The decision carries what the agent saw
+        in its preview, which is what the value update needs.
         """
         legal, afters, features, partials = self.preview_moves(state, player_id)
         if self._rng.random() < self._epsilon:
@@ -169,19 +176,21 @@ class QAgent(Agent):
             pre_partial=self.partial(state, player_id),
             chosen=idx,
         )
-        return legal[idx], afters[idx], decision
+        return legal[idx], apply_turn(state, player_id, legal[idx], self._data), decision
 
     def preview_moves(
         self, state: GameState, player_id: int,
     ) -> tuple[list[TurnAction], list[GameState], np.ndarray, np.ndarray]:
-        """Simulate every legal move.
+        """Simulate every legal move on one ``preview_state`` of *state*.
 
         Returns ``(legal, afterstates, features, partials)`` where row ``i`` of
         *features* encodes afterstate ``i`` and ``partials[i]`` is its partial
-        score.
+        score. The afterstates are previews: their order card deck is not the
+        real one.
         """
         legal = all_legal_turn_actions(state, player_id, self._data) or [TurnAction()]
-        afters = [apply_turn(state, player_id, a, self._data) for a in legal]
+        view = preview_state(state, self._rng)
+        afters = [apply_turn(view, player_id, a, self._data) for a in legal]
         features = np.stack([
             encode_state(a, player_id, self._data, enhanced=self._enhanced_encoder) for a in afters
         ]).astype(np.float64)

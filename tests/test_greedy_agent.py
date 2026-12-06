@@ -6,8 +6,6 @@ from src.ai.greedy_agent import GreedyAgent
 from src.game.actions import all_legal_turn_actions
 from src.game.board import setup_game
 from src.game.data_loader import GameDataLoader
-from src.game.engine import apply_turn
-from src.game.scoring import partial_score
 from src.game.simulation import run_game
 
 
@@ -28,10 +26,9 @@ def test_choose_action_is_legal(data, state):
 
 def test_choice_has_maximal_gain(data, state):
     """No legal move ends on a higher partial score than the one chosen."""
-    agent = GreedyAgent(data, seed=0)
-    _legal, gains = agent.move_gains(state, 0)
-    chosen = agent.choose_action(state, 0)
-    assert partial_score(apply_turn(state, 0, chosen, data), 0, data) == max(gains)
+    legal, gains = GreedyAgent(data, seed=0).move_gains(state, 0)
+    chosen = GreedyAgent(data, seed=0).choose_action(state, 0)
+    assert gains[legal.index(chosen)] == max(gains)
 
 
 def test_reproducible_for_fixed_seed(data, state):

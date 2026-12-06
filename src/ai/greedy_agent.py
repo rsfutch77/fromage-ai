@@ -3,6 +3,9 @@
 Plays the legal move that banks the most points this turn, measured by
 ``partial_score`` (Festival, Fromagerie, Bistro, Orders, Fruit). Ties, which
 include every move that banks nothing, are broken uniformly at random.
+Moves are simulated on ``preview_state``, so a move that draws order cards
+is judged on cards the player could expect, not on the real top of the deck
+(14.1.9).
 
 It looks no further than the current move, so Villes, headquarters and the
 unused-resource deduction never enter its choice. It is the fixed anchor a
@@ -18,6 +21,7 @@ import random
 from typing import TYPE_CHECKING
 
 from src.ai.agent import Agent
+from src.ai.hidden_info import preview_state
 from src.game.actions import TurnAction, all_legal_turn_actions
 from src.game.engine import apply_turn
 from src.game.scoring import partial_score
@@ -37,8 +41,9 @@ class GreedyAgent(Agent):
     def move_gains(self, state: GameState, player_id: int) -> tuple[list[TurnAction], list[int]]:
         """Return the legal moves and the partial score each one ends on."""
         legal = all_legal_turn_actions(state, player_id, self._data) or [TurnAction()]
+        view = preview_state(state, self._rng)
         gains = [
-            partial_score(apply_turn(state, player_id, a, self._data), player_id, self._data)
+            partial_score(apply_turn(view, player_id, a, self._data), player_id, self._data)
             for a in legal
         ]
         return legal, gains
