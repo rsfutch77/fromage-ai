@@ -2,7 +2,7 @@
 
 Functions: score_festival, score_villes, score_fromagerie, score_bistro,
 score_orders, score_fruit, score_headquarters, score_unused_resources,
-score_game, winner.
+score_game, partial_score, winner.
 
 Defines ScoreBreakdown dataclass.
 
@@ -389,6 +389,40 @@ def score_game(state: GameState, data: GameDataLoader) -> list[ScoreBreakdown]:
         ))
 
     return breakdowns
+
+
+def partial_score(state: GameState, player_id: int, data: GameDataLoader) -> int:
+    """Points *player_id* holds now in the categories that only grow during play.
+
+    Festival + Fromagerie + Bistro + Orders + Fruit. Villes, headquarters and
+    the unused-resource deduction are excluded: Villes leads change hands
+    mid-game and the other two are settled only at the end.
+
+    Read-only: unlike ``score_game`` it never touches *state*.
+    """
+    all_placed = [pc for p in state.players for pc in p.cheese_tokens_on_board]
+    return _partial_from_placed(state, player_id, all_placed, data)
+
+
+def partial_scores(state: GameState, data: GameDataLoader) -> list[int]:
+    """``partial_score`` for every player, indexed by player_id."""
+    all_placed = [pc for p in state.players for pc in p.cheese_tokens_on_board]
+    return [_partial_from_placed(state, pid, all_placed, data) for pid in range(len(state.players))]
+
+
+def _partial_from_placed(
+    state: GameState, player_id: int, all_placed: list, data: GameDataLoader,
+) -> int:
+    player = state.players[player_id]
+    return (
+        score_festival(player_id, all_placed, data.festival_spaces, data.scoring_festival)
+        + score_fromagerie(
+            player_id, all_placed, data.fromagerie_shelves, data.fromagerie_spaces, data.scoring_fromagerie,
+        )
+        + score_bistro(player_id, all_placed, data.bistro_spaces, data.scoring_bistro)
+        + score_orders(player.orders_completed, data.scoring_orders)
+        + score_fruit(player)
+    )
 
 
 def winner(scores: list[ScoreBreakdown]) -> list[int]:

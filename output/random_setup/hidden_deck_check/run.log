@@ -1,0 +1,3 @@
+seed 5 model (trained before 14.1.9)     vs 3 random 0.998 (0.989 to 1.000)
+seed 5 model (trained before 14.1.9)     vs 3 greedy 0.807 (0.770 to 0.839)
+GreedyAgent                              vs 3 random 0.898 (0.868 to 0.922)

@@ -162,3 +162,32 @@ def test_chart_skips_on_empty_db(tmp_path):
     plot_points_per_venue(empty_db, tmp_path / "plots")
     # no PNG should be created
     assert not (tmp_path / "plots" / "chart_02_points_per_venue.png").exists()
+
+
+# ---------------------------------------------------------------------------
+# Requirement 14.7.2: charts read one batch of games through a view
+# ---------------------------------------------------------------------------
+
+def test_results_view_filters_by_label(data, tmp_path):
+    db = ResultsDB(tmp_path / "two_labels.db")
+    agents = [RandomAgent(data, seed=s) for s in range(4)]
+    for r in run_batch(3, agents, data, base_seed=10):
+        db.store_result(r, "batch A")
+    for r in run_batch(2, agents, data, base_seed=20):
+        db.store_result(r, "batch B")
+    view = db.view("batch B")
+    assert view.game_count() == 2
+    assert {r["agent_config"] for r in view.fetch_scores()} == {"batch B"}
+    assert len(view.fetch_scores()) == 8
+    assert db.game_count() == 5
+
+
+def test_strategy_summary_names_source_and_context(populated_db, tmp_path):
+    out = tmp_path / "summary.md"
+    write_strategy_summary(
+        populated_db.view(_AGENT_CONFIG), out,
+        source="random agents", context=["Seat advantage, Random x4: seat 0 0.250"],
+    )
+    text = out.read_text(encoding="utf-8")
+    assert f"Generated from {_N_GAMES} games: random agents." in text
+    assert "## Context\n- Seat advantage, Random x4: seat 0 0.250" in text

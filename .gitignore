@@ -12,5 +12,6 @@ venv/
 *.db
 *.sqlite3
 models/
+snapshots/
 .pytest_cache/
 .mypy_cache/

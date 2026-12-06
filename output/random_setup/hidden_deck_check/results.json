@@ -1,0 +1,26 @@
+[
+  {
+    "agent": "seed 5 model (trained before 14.1.9)",
+    "opponent": "random",
+    "n_games": 500,
+    "win_rate": 0.998,
+    "low": 0.9887592931720683,
+    "high": 0.9996468636093407
+  },
+  {
+    "agent": "seed 5 model (trained before 14.1.9)",
+    "opponent": "greedy",
+    "n_games": 500,
+    "win_rate": 0.807,
+    "low": 0.7701198222650729,
+    "high": 0.8391988326182456
+  },
+  {
+    "agent": "GreedyAgent",
+    "opponent": "random",
+    "n_games": 500,
+    "win_rate": 0.898,
+    "low": 0.8683653768373393,
+    "high": 0.9215656480602527
+  }
+]

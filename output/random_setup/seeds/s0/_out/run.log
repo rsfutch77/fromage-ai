@@ -1,0 +1,13 @@
+Training QAgent — 3000 games, config: 
+C:\Users\rfutch\AppData\Local\crucible\work\fromage-rs-s0\_out\config.json
+eps=0.050 | vs random 1.00 | vs greedy 0.76 ----------------- 3000/3000 0:00:00
+
+Training complete. Running final evaluation (500 games)…
+  Final Evaluation (500 games per opponent, held-out seeds, seats  
+                rotated; an equal player wins 0.25)                
+┌────────────────┬──────────┬────────────────┬─────────┬──────────┐
+│ Opponents (x3) │ Win Rate │     Wilson 95% │ Mean PP │ PP Delta │
+├────────────────┼──────────┼────────────────┼─────────┼──────────┤
+│ random         │    0.996 │ 0.986 to 0.999 │    75.2 │    +40.3 │
+│ greedy         │    0.770 │ 0.731 to 0.805 │    68.5 │    +16.9 │
+└────────────────┴──────────┴────────────────┴─────────┴──────────┘

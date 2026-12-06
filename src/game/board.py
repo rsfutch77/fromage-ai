@@ -48,7 +48,11 @@ def setup_game(data: GameDataLoader, seed: int | None = None) -> GameState:
 
     - Shuffles the 36-card order deck (reproducible with *seed*).
     - Assigns board IDs to 4 players randomly.
-    - Sets resource_tile_orientation randomly.
+    - Draws the board orientation: which venue faces each player at the
+      start (``rotation_index``) and which resource the Resource Tile shows
+      each player (``resource_tile_orientation``), each uniform over 0 to 3.
+      Fixing them would tie each seat to one starting venue and one set of
+      starting resources in every game (requirement 14.7.4).
     - Distributes starting resources:
         * 2 of the resource to the player's left
         * 1 of the resource opposite the player
@@ -63,9 +67,9 @@ def setup_game(data: GameDataLoader, seed: int | None = None) -> GameState:
     board_ids = [1, 2, 3, 4]
     rng.shuffle(board_ids)
 
-    # Resource tile orientation is fixed at 0 per project assumptions
-    # (see plans1_project/assumptions.md).
-    resource_tile_orientation = 0
+    # Random board orientation (rulebook setup)
+    resource_tile_orientation = rng.randrange(4)
+    start_rotation = rng.randrange(4)
 
     # Shuffle customer token point values across regions
     tokens = list(data.customer_tokens)
@@ -96,10 +100,12 @@ def setup_game(data: GameDataLoader, seed: int | None = None) -> GameState:
             workers=workers,
         )
 
-        # Starting resources:
+        # Starting resources, relative to the resource the tile shows this
+        # player at the start (GameState.resource_facing, which includes the
+        # starting rotation):
         # "Left" = one step clockwise from the player's facing resource
         # "Opposite" = two steps from facing
-        facing_idx = (pid + resource_tile_orientation) % 4
+        facing_idx = (pid + resource_tile_orientation + start_rotation) % 4
         left_resource = RESOURCE_ORDER[(facing_idx + 1) % 4]
         opposite_resource = RESOURCE_ORDER[(facing_idx + 2) % 4]
         player.resources[left_resource] = 2
@@ -108,7 +114,7 @@ def setup_game(data: GameDataLoader, seed: int | None = None) -> GameState:
         players.append(player)
 
     return GameState(
-        rotation_index=0,
+        rotation_index=start_rotation,
         turn_number=1,
         players=players,
         game_end_triggered=False,

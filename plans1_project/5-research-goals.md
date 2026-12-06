@@ -413,3 +413,33 @@ All items now closed. ✅
 - Direction column in CSVs uses age labels (Bronze/Silver/Gold) directly
 
 *Last updated: 2026-03-24 — All research items closed. Ready to write `2-requirements.md` and `3-milestones.md`.*
+
+**2026-12-03** (Milestone 12, requirement 14.4.2): Reward on score vs margin.
+- Setup: sweep over `reward_mode` (score, margin) x `margin_reference` (mean, best), 3 repeats each, 1500 training games, Monte Carlo value targets, alpha 0.001, epsilon decay 1000. Each run evaluated on the same 200 held-out seeds with seats rotated, against three greedy agents. Files: `output/m12_check/reward_sweep/`.
+- Every run beat greedy: run win rates 0.81 to 0.87, against 0.25 for an equal player. Every run's value function was healthy.
+- `score` averaged 0.858 against greedy, `margin` 0.835 (permutation p = 0.025 over the 12 runs). `margin_reference` made no detectable difference (mean 0.844, best 0.849, p = 0.66).
+- Decision: keep `reward_mode: "score"` as the default. The virtual-score-difference gain seen in Carcassonne-ML does not carry over here; a likely reason is that Fromage has little direct interaction, so a player's own points carry almost all of the signal. The gap is small (about 2 points of win rate), so revisit if the agent starts contesting shared spaces such as the Villes.
+
+**2026-12-05** (Milestone 12, after 14.7.4): Training length under random board setup.
+- Setup: `output/m12_check/config_mc_a0.0003.json` (Monte Carlo targets, alpha 0.0003, epsilon 1.0 to 0.05 over 2000 games), seeds 0 to 7 at 3000 games and seeds 0 to 15 at 6000 and 12000 games, run as Crucible jobs. Each final model played 500 held-out games per opponent with seats rotated. A 12000-game run repeats the 6000-game run with the same seed up to game 6000, so the two lengths are compared seed by seed. Files: `output/random_setup/seeds*/`, summarised by `summarize_seeds.py` and `learning_curve_by_length.py` there.
+- Median win rate against three greedy agents: 0.805 at 3000 games (8 seeds, range 0.728 to 0.817), 0.804 at 6000 (16 seeds, 0.772 to 0.846, sd 0.024), 0.823 at 12000 (16 seeds, 0.697 to 0.851, sd 0.038). The means at 6000 and 12000 are 0.806 and 0.809. Every run wins 0.98 or more against three random agents.
+- Seed by seed, 9 runs improved from 6000 to 12000 games and 7 got worse, with a mean change of +0.003. Seed 0 fell from 0.818 to 0.697.
+- Pooled over 16 seeds (1600 games per checkpoint), the in-training win rate against greedy reaches about 0.83 by game 2500 and then moves between 0.79 and 0.83 up to game 12000.
+- Decision: train for 6000 games (the `--games` default) and promote the median run, seed 8 (0.804). Training longer does not help at a fixed alpha; the spread across seeds, larger than the evaluation noise, is followed up in 14.6.4.
+- Re-evaluated after 14.3.8 with tie-breaks reseeded per game (`final_eval_reseeded.json`, summary in `output/random_setup/reevaluate_summary.txt`): medians 0.794 at 3000 games, 0.806 at 6000 and 0.821 at 12000; means 0.807 at 6000 and 0.808 at 12000. Seed by seed from 6000 to 12000, 10 runs improved and 6 got worse, mean change +0.002. The conclusion does not change. Under these numbers the 6000-game median run is seed 0 (0.808); seed 8 scores 0.821, so seed 0 replaces it as the promoted model.
+
+**2026-12-05** (Milestone 12, after 14.7.7): Retrained with starting resources from the tile each player faces.
+- Setup: as the training-length entry above, 16 seeds at 6000 games, Crucible jobs from commit 9b953da. Files: `output/random_setup/seeds_fix/`, summarised by `summarize_seeds.py`.
+- Median win rate against three greedy agents 0.815 (16 seeds, range 0.748 to 0.856, sd 0.025), against 0.806 for the same setting before the fix. Every run wins 0.992 or more against three random agents. The fix did not change how strong the agent gets.
+- Promoted the median run, seed 5 (0.815, Wilson 0.779 to 0.847). Evaluating the saved model again (`model_eval.json`) gives the same 0.815, as 14.3.8 intends.
+- Early learning (14.3.9, `output/random_setup/early_curve_fix/s5/`): the untrained agent wins 0.265 against greedy, as greedy itself would. It is above the equal share by game 50 (0.368, 0.30 to 0.44), at 0.63 by game 150 and about 0.8 by game 500; most of what it learns, it learns in the first 500 games.
+- Self-play with seed 5 in all four seats: the four venues score within 0.9 points of each other (Bistro 11.8, Fromagerie 11.7, Villes 11.4, Festival 11.0 per player per game). Villes separates winners from losers most (+5.9 points), then fruit (+3.7); in the seed 0 model trained before the fix, fruit led (+5.0).
+- Seed 11, retrained after 14.1.9 (entry below), replaces seed 5 as the promoted model.
+
+**2026-12-05** (Milestone 12, after 14.1.9): Retrained with move previews that do not know the order card deck's order.
+- Setup: as the entry above, 16 seeds at 6000 games, Crucible jobs from commit fee12c2. Files: `output/random_setup/seeds_hide/`, summarised by `summarize_seeds.py`.
+- Before retraining, the seed 5 model with fair previews on both sides won 0.807 (0.770 to 0.839) against greedy, against 0.815 with the leak, and greedy won 0.898 (0.868 to 0.922) against random (`output/random_setup/hidden_deck_check/`). The leak barely moved evaluation.
+- Median win rate against three greedy agents 0.811 (16 seeds, range 0.726 to 0.844, sd 0.031), against 0.815 before the fix. Every run wins 0.992 or more against three random agents. The fix did not change how strong the agent gets.
+- Promoted the median run, seed 11 (0.804, Wilson 0.767 to 0.836; 0.998 against random). With an even number of seeds, `summarize_seeds.py` picks the lower of the two middle runs (seed 11 at 0.804, seed 6 at 0.818).
+- Early learning (`output/random_setup/early_curve_hide/s11/`): 0.305 against greedy at game 0, above the equal share by game 50 (0.385, 0.32 to 0.45), 0.647 at game 150 and 0.71 at game 200, then 0.67 to 0.77 up to game 1000. The same shape as seed 5 before the fix.
+- Self-play with seed 11 in all four seats changed what the agent plays, not how well. Orders fell from 4.4 to 2.9 points per player (7.6% to 4.8% of score) and fruit rose from 6.1 to 10.0. Fruit now separates winners from losers most (+7.1 points), then Villes (+5.4); Festival is now slightly higher for losers (-1.2). The Gold gap is gone (5.2 tokens each). Venues stay within 1.1 points of each other (Bistro 12.0, Fromagerie 11.7, Villes 11.2, Festival 11.0). Reading: with the leak, an order gather that completed a drawn card at once looked better than it was, so the leaked agents gathered orders more; without it, fruit pays more reliably.

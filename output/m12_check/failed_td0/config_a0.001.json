@@ -1,0 +1,15 @@
+{
+  "epsilon_start": 1.0,
+  "epsilon_end": 0.05,
+  "epsilon_decay_games": 2000,
+  "alpha": 0.001,
+  "gamma": 1.0,
+  "weight_decay": 1e-6,
+  "td_clip": 10.0,
+  "model_save_dir": "output/m12_check/models_a0.001/",
+  "training_log": "output/m12_check/training_log_a0.001.jsonl",
+  "use_network_approx": false,
+  "eval_interval": 500,
+  "eval_games": 100,
+  "checkpoint_interval": 1000
+}

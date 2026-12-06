@@ -9,7 +9,6 @@ See requirements sections 8.3 (game charts) and 13.1 (learning charts).
 
 from __future__ import annotations
 
-import glob as _glob_mod
 import json
 import logging
 from collections import defaultdict
@@ -21,7 +20,7 @@ matplotlib.use("Agg")  # non-interactive backend; safe for tests / headless serv
 import matplotlib.pyplot as plt
 import numpy as np
 
-from src.analysis.exports import read_training_log
+from src.analysis.signals import checkpoint_norms, read_training_log
 
 if TYPE_CHECKING:
     from src.analysis.results_db import ResultsDB
@@ -212,19 +211,22 @@ def plot_winner_vs_loser_radar(db: "ResultsDB", out_dir: Path) -> None:
     angles = np.linspace(0, 2 * np.pi, n, endpoint=False).tolist()
     angles += angles[:1]
 
-    w_means = [np.mean([r[c] for r in winners]) for c in cats]
-    l_means = [np.mean([r[c] for r in losers]) for c in cats]
-    maxvals = [max(wm, lm) or 1 for wm, lm in zip(w_means, l_means)]
-    w_norm = [v / m for v, m in zip(w_means, maxvals)] + [w_means[0] / maxvals[0]]
-    l_norm = [v / m for v, m in zip(l_means, maxvals)] + [l_means[0] / maxvals[0]]
+    # Every axis shares one scale in points, so a category worth little to
+    # anyone (headquarters, which only board 2 scores) stays near the centre.
+    w_means = [float(np.mean([r[c] for r in winners])) for c in cats]
+    l_means = [float(np.mean([r[c] for r in losers])) for c in cats]
+    w_closed = w_means + w_means[:1]
+    l_closed = l_means + l_means[:1]
 
     fig, ax = plt.subplots(figsize=(7, 7), subplot_kw={"polar": True})
-    ax.plot(angles, w_norm, "o-", color="#4CAF50", label="Winners")
-    ax.fill(angles, w_norm, alpha=0.25, color="#4CAF50")
-    ax.plot(angles, l_norm, "o-", color="#F44336", label="Losers")
-    ax.fill(angles, l_norm, alpha=0.25, color="#F44336")
+    ax.plot(angles, w_closed, "o-", color="#4CAF50", label="Winners")
+    ax.fill(angles, w_closed, alpha=0.25, color="#4CAF50")
+    ax.plot(angles, l_closed, "o-", color="#F44336", label="Losers")
+    ax.fill(angles, l_closed, alpha=0.25, color="#F44336")
+    ax.set_ylim(0, max(w_means + l_means) * 1.05 or 1)
     ax.set_thetagrids(np.degrees(angles[:-1]), cats)
-    ax.set_title("Winner vs loser score breakdown", pad=20)
+    ax.set_rlabel_position(90)
+    ax.set_title("Winner vs loser score breakdown (mean points per player per game)", pad=20)
     ax.legend(loc="upper right", bbox_to_anchor=(1.3, 1.1))
     _save(fig, out_dir, "chart_07_winner_vs_loser_radar.png")
 
@@ -551,7 +553,11 @@ def plot_epsilon_decay(log_path: Path, config: dict, out_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 def plot_win_rate_vs_training(log_path: Path, out_path: Path) -> None:
-    """Line chart of win rate vs game number with random baseline."""
+    """Win rate vs game number against random and, when logged, greedy opponents.
+
+    Logs from milestone 12 on carry ``win_rate_greedy`` with Wilson bounds;
+    the greedy line is drawn with its interval as a band.
+    """
     entries = read_training_log(log_path)
     if not entries:
         logger.warning("Chart L2 skipped: empty training log")
@@ -561,8 +567,14 @@ def plot_win_rate_vs_training(log_path: Path, out_path: Path) -> None:
     win_rates = [e["win_rate"] for e in entries]
 
     fig, ax = plt.subplots(figsize=(8, 4))
-    ax.plot(games, win_rates, "o-", markersize=3, color="#2196F3", label="win rate")
-    ax.axhline(0.25, color="red", linestyle="--", label="random baseline (0.25)")
+    ax.plot(games, win_rates, "o-", markersize=3, color="#2196F3", label="vs 3 random")
+    if all("win_rate_greedy" in e for e in entries):
+        ax.plot(games, [e["win_rate_greedy"] for e in entries], "o-", markersize=3,
+                color="#E67E22", label="vs 3 greedy")
+        ax.fill_between(games, [e["win_rate_low_greedy"] for e in entries],
+                        [e["win_rate_high_greedy"] for e in entries],
+                        color="#E67E22", alpha=0.15, label="greedy Wilson 95%")
+    ax.axhline(0.25, color="red", linestyle="--", label="equal share (0.25)")
     ax.set_ylim(-0.02, 1.02)
     ax.set_xlabel("Game")
     ax.set_ylabel("Win rate")
@@ -623,36 +635,18 @@ def plot_mean_score_training(log_path: Path, out_path: Path) -> None:
 # Chart L4 — Q-weight magnitude over checkpoints
 # ---------------------------------------------------------------------------
 
-def plot_q_weight_norms(models_dir: Path, out_path: Path) -> None:
-    """Line chart of L2 norm of Q-weight vector per checkpoint."""
-    pattern = str(models_dir / "checkpoint_*.npz")
-    files = sorted(_glob_mod.glob(pattern))
-    if not files:
-        logger.warning("Chart L4 skipped: no checkpoint files found in %s", models_dir)
+def plot_q_weight_norms(models_dir: Path, out_path: Path, max_game: int | None = None) -> None:
+    """Line chart of L2 norm of Q-weight vector per checkpoint.
+
+    *max_game* (the last game in the run's training log) leaves out
+    checkpoints an earlier, longer run left in the same directory.
+    """
+    points = checkpoint_norms(models_dir, max_game=max_game)
+    if not points:
+        logger.warning("Chart L4 skipped: no checkpoint data in %s", models_dir)
         return
-
-    game_nums: list[int] = []
-    norms: list[float] = []
-    for f in files:
-        fname = Path(f).stem  # e.g. "checkpoint_1000"
-        try:
-            game_num = int(fname.split("_", 1)[1])
-        except (IndexError, ValueError):
-            continue
-        data = np.load(f)
-        if "w" not in data:
-            continue
-        game_nums.append(game_num)
-        norms.append(float(np.linalg.norm(data["w"])))
-
-    if not game_nums:
-        logger.warning("Chart L4 skipped: no valid checkpoint data")
-        return
-
-    # Sort by game number
-    order = np.argsort(game_nums)
-    game_nums = [game_nums[i] for i in order]
-    norms = [norms[i] for i in order]
+    game_nums = [g for g, _n in points]
+    norms = [n for _g, n in points]
 
     fig, ax = plt.subplots(figsize=(8, 4))
     ax.plot(game_nums, norms, "o-", markersize=4, color="#7E57C2")
